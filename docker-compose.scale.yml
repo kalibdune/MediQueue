@@ -1,0 +1,24 @@
+# =============================================================================
+# Override для демонстрации масштабирования ролей.
+# Использование:
+#   podman compose -f docker-compose.yml -f docker-compose.scale.yml up
+#   podman compose -f docker-compose.yml -f docker-compose.scale.yml \
+#       up --scale backend-appointment-service=3 \
+#          --scale backend-notification-service=2
+#
+# Внимание: при scale > 1 нельзя пробрасывать host-порты (конфликт),
+# поэтому здесь только expose. Реальные порты держит Envoy.
+# =============================================================================
+
+services:
+    backend-appointment-service:
+        deploy:
+            replicas: 3
+
+    backend-notification-service:
+        deploy:
+            replicas: 2
+
+    backend-worker:
+        deploy:
+            replicas: 2

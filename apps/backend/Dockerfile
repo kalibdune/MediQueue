@@ -1,0 +1,80 @@
+# syntax=docker/dockerfile:1.7
+# =============================================================================
+# MediQueue backend — единый image для всех runtime-ролей.
+# Запускается с разным SERVICE_ROLE / argv.
+# =============================================================================
+
+# ----- 1) Builder: установка зависимостей через Poetry -----
+FROM python:3.12-slim AS builder
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    POETRY_VERSION=1.8.3 \
+    POETRY_HOME=/opt/poetry \
+    POETRY_NO_INTERACTION=1 \
+    POETRY_VIRTUALENVS_IN_PROJECT=1 \
+    PATH="/opt/poetry/bin:$PATH"
+
+# Системные зависимости для сборки asyncpg / argon2-cffi / grpcio
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential \
+        curl \
+        libpq-dev \
+        libffi-dev \
+        tini \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -sSL https://install.python-poetry.org | python3 -
+
+WORKDIR /build
+
+# Слой с зависимостями кешируется отдельно от кода
+COPY pyproject.toml poetry.lock* ./
+RUN poetry install --without dev --no-root --no-ansi
+
+# Копируем код и устанавливаем сам пакет
+COPY mediqueue ./mediqueue
+COPY alembic ./alembic
+COPY alembic.ini ./
+RUN poetry install --only-root --no-ansi
+
+# ----- 2) Runtime: slim image без сборочных зависимостей -----
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    APP_HOME=/app \
+    PATH="/app/.venv/bin:$PATH"
+
+# tini как PID 1 + libpq для asyncpg
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        tini \
+        libpq5 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 1000 mediqueue \
+    && useradd --system --uid 1000 --gid 1000 --home-dir /app mediqueue
+
+WORKDIR $APP_HOME
+
+# Виртуальное окружение и код из builder
+COPY --from=builder --chown=mediqueue:mediqueue /build/.venv /app/.venv
+COPY --from=builder --chown=mediqueue:mediqueue /build/mediqueue /app/mediqueue
+COPY --from=builder --chown=mediqueue:mediqueue /build/alembic /app/alembic
+COPY --from=builder --chown=mediqueue:mediqueue /build/alembic.ini /app/alembic.ini
+
+USER mediqueue
+
+# Healthcheck — все HTTP-роли отвечают на /healthz. gRPC-роли проверяются через grpc_health_probe (опционально).
+HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=3 \
+    CMD python -c "import os,sys,urllib.request as u; \
+        port=os.environ.get('HTTP_PORT','8000'); \
+        u.urlopen(f'http://127.0.0.1:{port}/healthz', timeout=2).read(); \
+        sys.exit(0)" || exit 1
+
+ENTRYPOINT ["/usr/bin/tini", "--", "python", "-m", "mediqueue.main"]
+# По умолчанию роль читается из SERVICE_ROLE; можно переопределить аргументом:
+#   podman run -e SERVICE_ROLE=migrator mediqueue/backend
+#   podman run mediqueue/backend migrator
+CMD []

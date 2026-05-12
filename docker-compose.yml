@@ -1,0 +1,262 @@
+# =============================================================================
+# MediQueue — локальный compose-стек.
+# Совместим с `podman compose` (Podman 5.x) и `docker compose v2`.
+#
+# Сценарии:
+#   подъём всего:                podman compose up --build
+#   масштабирование роли:        podman compose up --scale backend-appointment-service=3
+#   one-off контейнеры:          podman compose run --rm migrator
+#                                podman compose run --rm seed
+#                                podman compose run --rm create-admin
+# =============================================================================
+
+x-backend-image: &backend-image
+    build:
+        context: ./apps/backend
+        dockerfile: Dockerfile
+    image: mediqueue/backend:dev
+
+x-backend-env: &backend-env
+    APP_NAME: ${APP_NAME:-mediqueue}
+    APP_ENV: ${APP_ENV:-dev}
+    APP_VERSION: ${APP_VERSION:-0.1.0}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: 5432
+    POSTGRES_DB: ${POSTGRES_DB:-mediqueue}
+    POSTGRES_USER: ${POSTGRES_USER:-mediqueue}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mediqueue_dev_password}
+    REDIS_HOST: redis
+    REDIS_PORT: 6379
+    REDIS_DB: 0
+    JWT_SECRET: ${JWT_SECRET:-change-me-in-production-please-use-openssl-rand-base64-32}
+    JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+    JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+    JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS:-1209600}
+    CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost,http://127.0.0.1}
+    AUTH_SERVICE_GRPC_URL: envoy-internal:50051
+    USER_SERVICE_GRPC_URL: envoy-internal:50052
+    SCHEDULE_SERVICE_GRPC_URL: envoy-internal:50053
+    APPOINTMENT_SERVICE_GRPC_URL: envoy-internal:50054
+    NOTIFICATION_SERVICE_GRPC_URL: envoy-internal:50055
+    ADMIN_SERVICE_GRPC_URL: envoy-internal:50056
+
+x-backend-base: &backend-base
+    <<: *backend-image
+    restart: unless-stopped
+    depends_on:
+        postgres:
+            condition: service_healthy
+        redis:
+            condition: service_healthy
+
+services:
+    # ----- Attached resources -----
+    postgres:
+        image: postgres:16-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: ${POSTGRES_DB:-mediqueue}
+            POSTGRES_USER: ${POSTGRES_USER:-mediqueue}
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mediqueue_dev_password}
+        volumes:
+            - postgres-data:/var/lib/postgresql/data
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mediqueue} -d ${POSTGRES_DB:-mediqueue}"]
+            interval: 5s
+            timeout: 3s
+            retries: 10
+        ports:
+            - "5432:5432"  # для DBeaver/psql при необходимости
+
+    redis:
+        image: redis:7-alpine
+        restart: unless-stopped
+        command: ["redis-server", "--appendonly", "yes"]
+        volumes:
+            - redis-data:/data
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 5s
+            timeout: 3s
+            retries: 10
+        ports:
+            - "6379:6379"
+
+    # ----- Envoy -----
+    envoy-edge:
+        image: envoyproxy/envoy:v1.31-latest
+        restart: unless-stopped
+        # Rootless Podman/Docker can fail in the official Envoy entrypoint while
+        # trying to chown /dev/stdout and /dev/stderr. Run Envoy directly.
+        entrypoint:
+            - "/usr/local/bin/envoy"
+        command:
+            - "-c"
+            - "/etc/envoy/envoy.yaml"
+            - "--service-cluster"
+            - "edge"
+            - "-l"
+            - "info"
+        volumes:
+            - ./infra/envoy/edge.yaml:/etc/envoy/envoy.yaml:ro
+        ports:
+            - "80:80"
+            - "9901:9901"
+        depends_on:
+            - backend-api-gateway
+            - backend-notification-service
+            - frontend
+
+    envoy-internal:
+        image: envoyproxy/envoy:v1.31-latest
+        restart: unless-stopped
+        # Rootless Podman/Docker can fail in the official Envoy entrypoint while
+        # trying to chown /dev/stdout and /dev/stderr. Run Envoy directly.
+        entrypoint:
+            - "/usr/local/bin/envoy"
+        command:
+            - "-c"
+            - "/etc/envoy/envoy.yaml"
+            - "--service-cluster"
+            - "internal"
+            - "-l"
+            - "info"
+        volumes:
+            - ./infra/envoy/internal.yaml:/etc/envoy/envoy.yaml:ro
+        expose:
+            - "50051"
+            - "50052"
+            - "50053"
+            - "50054"
+            - "50055"
+            - "50056"
+        ports:
+            - "9902:9902"
+
+    # ----- Backend runtime-роли (один image, разный SERVICE_ROLE) -----
+    backend-api-gateway:
+        <<: *backend-base
+        environment:
+            <<: *backend-env
+            SERVICE_ROLE: api-gateway
+            HTTP_PORT: "8000"
+        expose:
+            - "8000"
+
+    backend-auth-service:
+        <<: *backend-base
+        environment:
+            <<: *backend-env
+            SERVICE_ROLE: auth-service
+            GRPC_PORT: "50051"
+        expose:
+            - "50051"
+
+    backend-user-service:
+        <<: *backend-base
+        environment:
+            <<: *backend-env
+            SERVICE_ROLE: user-service
+            GRPC_PORT: "50051"
+        expose:
+            - "50051"
+
+    backend-schedule-service:
+        <<: *backend-base
+        environment:
+            <<: *backend-env
+            SERVICE_ROLE: schedule-service
+            GRPC_PORT: "50051"
+        expose:
+            - "50051"
+
+    backend-appointment-service:
+        <<: *backend-base
+        environment:
+            <<: *backend-env
+            SERVICE_ROLE: appointment-service
+            GRPC_PORT: "50051"
+        expose:
+            - "50051"
+
+    backend-notification-service:
+        <<: *backend-base
+        environment:
+            <<: *backend-env
+            SERVICE_ROLE: notification-service
+            GRPC_PORT: "50051"
+            HTTP_PORT: "8001"
+        expose:
+            - "50051"
+            - "8001"
+
+    backend-admin-service:
+        <<: *backend-base
+        environment:
+            <<: *backend-env
+            SERVICE_ROLE: admin-service
+            GRPC_PORT: "50051"
+        expose:
+            - "50051"
+
+    backend-worker:
+        <<: *backend-base
+        environment:
+            <<: *backend-env
+            SERVICE_ROLE: worker
+
+    # ----- One-off административные процессы (запускаются вручную через `compose run`) -----
+    migrator:
+        <<: *backend-image
+        environment:
+            <<: *backend-env
+            SERVICE_ROLE: migrator
+        depends_on:
+            postgres:
+                condition: service_healthy
+        profiles: ["tools"]
+        restart: "no"
+
+    seed:
+        <<: *backend-image
+        environment:
+            <<: *backend-env
+            SERVICE_ROLE: seed
+        depends_on:
+            postgres:
+                condition: service_healthy
+        profiles: ["tools"]
+        restart: "no"
+
+    create-admin:
+        <<: *backend-image
+        environment:
+            <<: *backend-env
+            SERVICE_ROLE: create-admin
+            INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-admin@mediqueue.local}
+            INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-ChangeMeAdmin123!}
+            INITIAL_ADMIN_FULL_NAME: ${INITIAL_ADMIN_FULL_NAME:-System Administrator}
+        depends_on:
+            postgres:
+                condition: service_healthy
+        profiles: ["tools"]
+        restart: "no"
+
+    # ----- Frontend (nginx со статикой) -----
+    frontend:
+        build:
+            context: ./apps/frontend
+            dockerfile: Dockerfile
+        image: mediqueue/frontend:dev
+        restart: unless-stopped
+        expose:
+            - "80"
+
+volumes:
+    postgres-data:
+    redis-data:
+
+networks:
+    default:
+        name: mediqueue_default

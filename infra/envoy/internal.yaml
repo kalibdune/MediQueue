@@ -1,0 +1,336 @@
+# =============================================================================
+# Internal Envoy — gRPC routing между runtime-ролями.
+# Каждая роль слушает свой порт listener'а internal Envoy.
+# Backend-сервисы обращаются к internal:5005x — не зная адресов друг друга.
+# =============================================================================
+
+admin:
+    address:
+        socket_address:
+            address: 0.0.0.0
+            port_value: 9902
+
+static_resources:
+    listeners:
+        # ----- auth-service: 50051 -----
+        - name: auth_grpc
+          address:
+              socket_address: { address: 0.0.0.0, port_value: 50051 }
+          filter_chains:
+              - filters:
+                    - name: envoy.filters.network.http_connection_manager
+                      typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                          stat_prefix: auth_grpc
+                          codec_type: HTTP2
+                          generate_request_id: true
+                          access_log:
+                              - name: envoy.access_loggers.stdout
+                                typed_config:
+                                    "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                          route_config:
+                              name: auth_routes
+                              virtual_hosts:
+                                  - name: auth
+                                    domains: ["*"]
+                                    routes:
+                                        - match:
+                                              prefix: "/"
+                                              grpc: {}
+                                          route:
+                                              cluster: auth_cluster
+                                              timeout: 10s
+                                              retry_policy:
+                                                  retry_on: "cancelled,deadline-exceeded,internal,resource-exhausted,unavailable"
+                                                  num_retries: 2
+                          http_filters:
+                              - name: envoy.filters.http.router
+                                typed_config:
+                                    "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+        # ----- user-service: 50052 -----
+        - name: user_grpc
+          address:
+              socket_address: { address: 0.0.0.0, port_value: 50052 }
+          filter_chains:
+              - filters:
+                    - name: envoy.filters.network.http_connection_manager
+                      typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                          stat_prefix: user_grpc
+                          codec_type: HTTP2
+                          generate_request_id: true
+                          access_log:
+                              - name: envoy.access_loggers.stdout
+                                typed_config:
+                                    "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                          route_config:
+                              virtual_hosts:
+                                  - name: user
+                                    domains: ["*"]
+                                    routes:
+                                        - match: { prefix: "/", grpc: {} }
+                                          route:
+                                              cluster: user_cluster
+                                              timeout: 10s
+                                              retry_policy:
+                                                  retry_on: "cancelled,deadline-exceeded,internal,resource-exhausted,unavailable"
+                                                  num_retries: 2
+                          http_filters:
+                              - name: envoy.filters.http.router
+                                typed_config:
+                                    "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+        # ----- schedule-service: 50053 -----
+        - name: schedule_grpc
+          address:
+              socket_address: { address: 0.0.0.0, port_value: 50053 }
+          filter_chains:
+              - filters:
+                    - name: envoy.filters.network.http_connection_manager
+                      typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                          stat_prefix: schedule_grpc
+                          codec_type: HTTP2
+                          generate_request_id: true
+                          access_log:
+                              - name: envoy.access_loggers.stdout
+                                typed_config:
+                                    "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                          route_config:
+                              virtual_hosts:
+                                  - name: schedule
+                                    domains: ["*"]
+                                    routes:
+                                        - match: { prefix: "/", grpc: {} }
+                                          route:
+                                              cluster: schedule_cluster
+                                              timeout: 10s
+                                              retry_policy:
+                                                  retry_on: "cancelled,deadline-exceeded,internal,resource-exhausted,unavailable"
+                                                  num_retries: 2
+                          http_filters:
+                              - name: envoy.filters.http.router
+                                typed_config:
+                                    "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+        # ----- appointment-service: 50054 -----
+        - name: appointment_grpc
+          address:
+              socket_address: { address: 0.0.0.0, port_value: 50054 }
+          filter_chains:
+              - filters:
+                    - name: envoy.filters.network.http_connection_manager
+                      typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                          stat_prefix: appointment_grpc
+                          codec_type: HTTP2
+                          generate_request_id: true
+                          access_log:
+                              - name: envoy.access_loggers.stdout
+                                typed_config:
+                                    "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                          route_config:
+                              virtual_hosts:
+                                  - name: appointment
+                                    domains: ["*"]
+                                    routes:
+                                        - match: { prefix: "/", grpc: {} }
+                                          route:
+                                              cluster: appointment_cluster
+                                              timeout: 10s
+                                              retry_policy:
+                                                  retry_on: "cancelled,deadline-exceeded,internal,resource-exhausted,unavailable"
+                                                  num_retries: 2
+                          http_filters:
+                              - name: envoy.filters.http.router
+                                typed_config:
+                                    "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+        # ----- notification-service: 50055 -----
+        - name: notification_grpc
+          address:
+              socket_address: { address: 0.0.0.0, port_value: 50055 }
+          filter_chains:
+              - filters:
+                    - name: envoy.filters.network.http_connection_manager
+                      typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                          stat_prefix: notification_grpc
+                          codec_type: HTTP2
+                          generate_request_id: true
+                          access_log:
+                              - name: envoy.access_loggers.stdout
+                                typed_config:
+                                    "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                          route_config:
+                              virtual_hosts:
+                                  - name: notification
+                                    domains: ["*"]
+                                    routes:
+                                        - match: { prefix: "/", grpc: {} }
+                                          route:
+                                              cluster: notification_cluster
+                                              timeout: 10s
+                                              retry_policy:
+                                                  retry_on: "cancelled,deadline-exceeded,internal,resource-exhausted,unavailable"
+                                                  num_retries: 2
+                          http_filters:
+                              - name: envoy.filters.http.router
+                                typed_config:
+                                    "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+        # ----- admin-service: 50056 -----
+        - name: admin_grpc
+          address:
+              socket_address: { address: 0.0.0.0, port_value: 50056 }
+          filter_chains:
+              - filters:
+                    - name: envoy.filters.network.http_connection_manager
+                      typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                          stat_prefix: admin_grpc
+                          codec_type: HTTP2
+                          generate_request_id: true
+                          access_log:
+                              - name: envoy.access_loggers.stdout
+                                typed_config:
+                                    "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                          route_config:
+                              virtual_hosts:
+                                  - name: admin
+                                    domains: ["*"]
+                                    routes:
+                                        - match: { prefix: "/", grpc: {} }
+                                          route:
+                                              cluster: admin_cluster
+                                              timeout: 10s
+                                              retry_policy:
+                                                  retry_on: "cancelled,deadline-exceeded,internal,resource-exhausted,unavailable"
+                                                  num_retries: 2
+                          http_filters:
+                              - name: envoy.filters.http.router
+                                typed_config:
+                                    "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+    clusters:
+        - name: auth_cluster
+          type: STRICT_DNS
+          connect_timeout: 2s
+          lb_policy: ROUND_ROBIN
+          http2_protocol_options: {}
+          circuit_breakers:
+              thresholds:
+                  - priority: DEFAULT
+                    max_connections: 1024
+                    max_pending_requests: 512
+                    max_requests: 4096
+                    max_retries: 3
+          outlier_detection:
+              consecutive_5xx: 5
+              interval: 10s
+              base_ejection_time: 30s
+          load_assignment:
+              cluster_name: auth_cluster
+              endpoints:
+                  - lb_endpoints:
+                        - endpoint:
+                              address:
+                                  socket_address:
+                                      address: backend-auth-service
+                                      port_value: 50051
+
+        - name: user_cluster
+          type: STRICT_DNS
+          connect_timeout: 2s
+          lb_policy: ROUND_ROBIN
+          http2_protocol_options: {}
+          outlier_detection:
+              consecutive_5xx: 5
+              interval: 10s
+              base_ejection_time: 30s
+          load_assignment:
+              cluster_name: user_cluster
+              endpoints:
+                  - lb_endpoints:
+                        - endpoint:
+                              address:
+                                  socket_address:
+                                      address: backend-user-service
+                                      port_value: 50051
+
+        - name: schedule_cluster
+          type: STRICT_DNS
+          connect_timeout: 2s
+          lb_policy: ROUND_ROBIN
+          http2_protocol_options: {}
+          outlier_detection:
+              consecutive_5xx: 5
+              interval: 10s
+              base_ejection_time: 30s
+          load_assignment:
+              cluster_name: schedule_cluster
+              endpoints:
+                  - lb_endpoints:
+                        - endpoint:
+                              address:
+                                  socket_address:
+                                      address: backend-schedule-service
+                                      port_value: 50051
+
+        - name: appointment_cluster
+          type: STRICT_DNS
+          connect_timeout: 2s
+          lb_policy: ROUND_ROBIN
+          http2_protocol_options: {}
+          outlier_detection:
+              consecutive_5xx: 5
+              interval: 10s
+              base_ejection_time: 30s
+          load_assignment:
+              cluster_name: appointment_cluster
+              endpoints:
+                  - lb_endpoints:
+                        - endpoint:
+                              address:
+                                  socket_address:
+                                      address: backend-appointment-service
+                                      port_value: 50051
+
+        - name: notification_cluster
+          type: STRICT_DNS
+          connect_timeout: 2s
+          lb_policy: ROUND_ROBIN
+          http2_protocol_options: {}
+          outlier_detection:
+              consecutive_5xx: 5
+              interval: 10s
+              base_ejection_time: 30s
+          load_assignment:
+              cluster_name: notification_cluster
+              endpoints:
+                  - lb_endpoints:
+                        - endpoint:
+                              address:
+                                  socket_address:
+                                      address: backend-notification-service
+                                      port_value: 50051
+
+        - name: admin_cluster
+          type: STRICT_DNS
+          connect_timeout: 2s
+          lb_policy: ROUND_ROBIN
+          http2_protocol_options: {}
+          outlier_detection:
+              consecutive_5xx: 5
+              interval: 10s
+              base_ejection_time: 30s
+          load_assignment:
+              cluster_name: admin_cluster
+              endpoints:
+                  - lb_endpoints:
+                        - endpoint:
+                              address:
+                                  socket_address:
+                                      address: backend-admin-service
+                                      port_value: 50051

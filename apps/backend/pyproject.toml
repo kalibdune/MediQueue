@@ -1,0 +1,241 @@
+[tool.poetry]
+name = "mediqueue-backend"
+version = "0.1.0"
+description = "MediQueue Clinic Platform — backend (one image, multiple SERVICE_ROLEs)"
+authors = ["MediQueue Team <noreply@mediqueue.local>"]
+readme = "README.md"
+packages = [{ include = "mediqueue" }]
+
+[tool.poetry.dependencies]
+python = "^3.12"
+
+# Web / API
+fastapi = "^0.115.0"
+granian = { version = "^1.6.0", extras = ["reload"] }
+pydantic = "^2.6.0"
+pydantic-settings = "^2.2.0"
+python-multipart = "^0.0.9"
+
+# Database
+sqlalchemy = { version = "^2.0.30", extras = ["asyncio"] }
+asyncpg = "^0.29.0"
+alembic = "^1.13.0"
+
+# Redis
+redis = { version = "^5.0.0", extras = ["hiredis"] }
+
+# gRPC
+grpcio = "^1.62.0"
+grpcio-health-checking = "^1.62.0"
+grpcio-reflection = "^1.62.0"
+protobuf = "^4.25.0"
+
+# Security
+pyjwt = "^2.8.0"
+argon2-cffi = "^23.1.0"
+
+# Logging / utils
+structlog = "^24.1.0"
+orjson = "^3.9.0"
+httpx = "^0.27.0"
+tenacity = "^8.2.0"
+
+# CLI
+typer = "^0.12.0"
+
+[tool.poetry.group.dev.dependencies]
+# Tests
+pytest = "^8.0.0"
+pytest-asyncio = "^0.23.0"
+pytest-cov = "^4.1.0"
+pytest-mock = "^3.12.0"
+hypothesis = "^6.99.0"
+schemathesis = "^3.27.0"
+testcontainers = { version = "^4.0.0", extras = ["postgres", "redis"] }
+faker = "^24.0.0"
+respx = "^0.21.0"
+
+# Lint / type / contracts
+ruff = "^0.5.0"
+mypy = "^1.10.0"
+import-linter = "^2.0"
+
+# Proto generation
+grpcio-tools = "^1.62.0"
+
+# Typings
+types-protobuf = "^4.24.0"
+types-redis = "^4.6.0"
+
+[tool.poetry.scripts]
+mediqueue = "mediqueue.main:main"
+
+[build-system]
+requires = ["poetry-core>=1.8.0"]
+build-backend = "poetry.core.masonry.api"
+
+# =============================================================================
+# Ruff
+# =============================================================================
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = [
+    "alembic/versions",
+    "mediqueue/contracts/grpc_gen",
+]
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W",      # pycodestyle / pyflakes
+    "I",                # isort
+    "B",                # flake8-bugbear
+    "UP",               # pyupgrade
+    "SIM",              # flake8-simplify
+    "RUF",              # ruff-specific
+    "PL",               # pylint
+    "ASYNC",            # async checks
+    "S",                # bandit
+    "A",                # builtins shadowing
+    "C4",               # comprehensions
+    "T20",              # print()
+    "N",                # naming
+    "TID",              # tidy imports
+    "ARG",              # unused-arg
+    "PTH",              # pathlib
+    "RET",              # return statements
+]
+ignore = [
+    "S101",  # assert (используется в тестах)
+    "PLR0913", # too many args (use cases часто принимают много DI)
+    "PLR2004", # magic numbers (HTTP-коды, TTL)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PLR", "ARG", "T20"]
+"alembic/env.py" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["mediqueue"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+# =============================================================================
+# Mypy
+# =============================================================================
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+disallow_any_generics = true
+plugins = ["pydantic.mypy"]
+exclude = [
+    "alembic/versions",
+    "mediqueue/contracts/grpc_gen",
+    "tests",
+]
+
+[[tool.mypy.overrides]]
+module = ["grpc.*", "grpc_health.*", "grpc_reflection.*", "argon2.*"]
+ignore_missing_imports = true
+
+# =============================================================================
+# Pytest
+# =============================================================================
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+markers = [
+    "unit: unit tests, no IO",
+    "integration: integration tests, require PG/Redis",
+    "contract: gRPC contract tests",
+    "api: high-level REST API tests",
+    "slow: tests slower than 2s",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["mediqueue"]
+omit = [
+    "mediqueue/contracts/grpc_gen/*",
+    "alembic/*",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
+
+# =============================================================================
+# Import-linter — защита границ модулей
+# =============================================================================
+[tool.importlinter]
+root_package = "mediqueue"
+
+[[tool.importlinter.contracts]]
+name = "Clean Architecture: domain не зависит от infrastructure/presentation"
+type = "forbidden"
+source_modules = ["mediqueue.modules.*.domain"]
+forbidden_modules = [
+    "mediqueue.modules.*.infrastructure",
+    "mediqueue.modules.*.presentation",
+    "fastapi",
+    "sqlalchemy",
+    "redis",
+    "grpc",
+]
+
+[[tool.importlinter.contracts]]
+name = "Application не зависит от infrastructure/presentation"
+type = "forbidden"
+source_modules = ["mediqueue.modules.*.application"]
+forbidden_modules = [
+    "mediqueue.modules.*.infrastructure",
+    "mediqueue.modules.*.presentation",
+    "fastapi",
+    "sqlalchemy",
+]
+
+[[tool.importlinter.contracts]]
+name = "Модули не импортируют чужой infrastructure"
+type = "forbidden"
+source_modules = ["mediqueue.modules.auth"]
+forbidden_modules = [
+    "mediqueue.modules.users.infrastructure",
+    "mediqueue.modules.schedule.infrastructure",
+    "mediqueue.modules.appointments.infrastructure",
+    "mediqueue.modules.notifications.infrastructure",
+    "mediqueue.modules.admin.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "Модуль appointments не лезет в чужие infrastructure"
+type = "forbidden"
+source_modules = ["mediqueue.modules.appointments"]
+forbidden_modules = [
+    "mediqueue.modules.auth.infrastructure",
+    "mediqueue.modules.users.infrastructure",
+    "mediqueue.modules.schedule.infrastructure",
+    "mediqueue.modules.notifications.infrastructure",
+    "mediqueue.modules.admin.infrastructure",
+]
+
+[[tool.importlinter.contracts]]
+name = "Модуль schedule не лезет в чужие infrastructure"
+type = "forbidden"
+source_modules = ["mediqueue.modules.schedule"]
+forbidden_modules = [
+    "mediqueue.modules.auth.infrastructure",
+    "mediqueue.modules.users.infrastructure",
+    "mediqueue.modules.appointments.infrastructure",
+    "mediqueue.modules.notifications.infrastructure",
+    "mediqueue.modules.admin.infrastructure",
+]
