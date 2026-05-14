@@ -1,12 +1,12 @@
-"""auth-service: gRPC сервер для регистрации/логина/валидации JWT.
-
-В Фазе 1 — пустой каркас, только health. Реальные сервисы добавляются в Фазе 4.
-"""
+"""auth-service: gRPC сервер для регистрации/логина/refresh/валидации JWT."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from mediqueue.modules.auth.presentation.grpc_servicer import (
+    add_to_server as add_auth_to_server,
+)
 from mediqueue.runtime._grpc_role import run_grpc_role
 
 if TYPE_CHECKING:
@@ -17,12 +17,14 @@ if TYPE_CHECKING:
 
 
 async def _register(
-    _server: Server,
-    _settings: Settings,
-    _session_factory: async_sessionmaker,
+    server: Server,
+    settings: Settings,
+    session_factory: async_sessionmaker,
 ) -> list[str]:
-    # TODO Phase 4: добавить AuthServiceServicer и зарегистрировать его в server.
-    return []
+    auth_service_name = add_auth_to_server(
+        server, session_factory=session_factory, settings=settings
+    )
+    return [auth_service_name]
 
 
 def run(settings: Settings) -> None:

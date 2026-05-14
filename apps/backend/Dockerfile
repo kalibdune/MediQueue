@@ -38,6 +38,15 @@ RUN poetry install --without dev --no-root --no-ansi
 COPY mediqueue ./mediqueue
 COPY alembic ./alembic
 COPY alembic.ini ./
+COPY proto ./proto
+COPY scripts ./scripts
+
+# Генерируем gRPC stubs. grpcio-tools должен совпадать по версии с runtime grpcio,
+# иначе сгенерированный код упадёт при импорте на встроенной version-check.
+RUN poetry run pip install --no-cache-dir "grpcio-tools~=1.62.0" \
+    && poetry run python scripts/gen_proto.py \
+    && poetry run pip uninstall -y grpcio-tools
+
 RUN poetry install --only-root --no-ansi
 
 # ----- 2) Runtime: slim image без сборочных зависимостей -----

@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 
 from mediqueue.common.db import create_engine, create_session_factory, dispose_engine
-from mediqueue.common.grpc_utils import build_grpc_server
+from mediqueue.common.grpc_utils import build_grpc_server, enable_reflection
 from mediqueue.common.grpc_utils.server import mark_not_serving, mark_serving
 from mediqueue.common.lifecycle import ShutdownEvent, run_with_graceful_shutdown
 from mediqueue.common.logging import get_logger
@@ -50,6 +50,7 @@ def run_grpc_role(
 
         server, health_servicer = build_grpc_server(port=settings.grpc_port)
         service_names = await register_services(server, settings, session_factory)
+        enable_reflection(server, service_names)
 
         await server.start()
         await mark_serving(health_servicer)

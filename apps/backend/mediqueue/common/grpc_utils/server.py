@@ -16,13 +16,12 @@ from mediqueue.common.grpc_utils.interceptors import (
 def build_grpc_server(
     *,
     port: int,
-    service_names: list[str] | None = None,
 ) -> tuple[Server, health.HealthServicer]:
-    """Построить gRPC aio server со стандартными interceptor-ами,
-    зарегистрировать health-сервис и reflection.
+    """Построить gRPC aio server со стандартными interceptor-ами и health-сервисом.
 
-    Возвращает (server, health_servicer). Health_servicer можно использовать
-    для перевода сервисов в SERVING / NOT_SERVING.
+    Reflection НЕ включается на этом шаге — её надо вызвать через
+    enable_reflection() после регистрации доменных сервисов, чтобы они
+    тоже попали в список рефлексии.
     """
     server = grpc.aio.server(
         interceptors=[
@@ -34,14 +33,19 @@ def build_grpc_server(
     health_servicer = health.HealthServicer()
     health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
 
-    # Reflection — облегчает отладку через grpcurl/Postman
-    reflection_services = [reflection.SERVICE_NAME, health_pb2.DESCRIPTOR.services_by_name["Health"].full_name]
+    server.add_insecure_port(f"0.0.0.0:{port}")
+    return server, health_servicer
+
+
+def enable_reflection(server: Server, service_names: list[str] | None = None) -> None:
+    """Включить gRPC reflection. Зовётся ПОСЛЕ регистрации доменных сервисов."""
+    reflection_services = [
+        reflection.SERVICE_NAME,
+        health_pb2.DESCRIPTOR.services_by_name["Health"].full_name,
+    ]
     if service_names:
         reflection_services.extend(service_names)
     reflection.enable_server_reflection(reflection_services, server)
-
-    server.add_insecure_port(f"0.0.0.0:{port}")
-    return server, health_servicer
 
 
 async def mark_serving(health_servicer: health.HealthServicer, service_name: str = "") -> None:

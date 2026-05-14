@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package mediqueue.auth.v1;
+
+// AuthService — единая точка работы с учётными записями и JWT.
+//
+// Сервер: runtime роль `auth-service` (gRPC на :50051).
+// Клиенты: api-gateway (Register/Login/Refresh/Logout/GetMe), а также
+// произвольные internal-сервисы для ValidateToken через Envoy internal.
+
+service AuthService {
+  rpc Register     (RegisterRequest)     returns (AuthResponse);
+  rpc Login        (LoginRequest)        returns (AuthResponse);
+  rpc RefreshTokens(RefreshRequest)      returns (AuthResponse);
+  rpc Logout       (LogoutRequest)       returns (LogoutResponse);
+  rpc ValidateToken(ValidateTokenRequest) returns (ValidateTokenResponse);
+  rpc GetMe        (GetMeRequest)        returns (User);
+}
+
+// ---------- Domain types ----------
+
+message User {
+  string id        = 1;  // UUID
+  string email     = 2;
+  string full_name = 3;
+  string role      = 4;  // patient | doctor | admin
+  bool   is_active = 5;
+}
+
+message TokenPair {
+  string access_token  = 1;
+  string refresh_token = 2;
+  string token_type    = 3;  // "bearer"
+  int64  access_expires_at  = 4;  // unix seconds
+  int64  refresh_expires_at = 5;
+}
+
+// ---------- Requests / responses ----------
+
+message RegisterRequest {
+  string email     = 1;
+  string password  = 2;
+  string full_name = 3;
+  string role      = 4;  // default: "patient"
+}
+
+message LoginRequest {
+  string email      = 1;
+  string password   = 2;
+  string user_agent = 3;  // optional, для refresh_session.user_agent
+  string ip         = 4;  // optional, для refresh_session.ip
+}
+
+message RefreshRequest {
+  string refresh_token = 1;
+  string user_agent    = 2;
+  string ip            = 3;
+}
+
+message AuthResponse {
+  TokenPair tokens = 1;
+  User      user   = 2;
+}
+
+message LogoutRequest {
+  string refresh_token = 1;
+}
+
+message LogoutResponse {}
+
+message ValidateTokenRequest {
+  string access_token = 1;
+}
+
+message ValidateTokenResponse {
+  string user_id = 1;
+  string role    = 2;
+  int64  exp     = 3;
+}
+
+message GetMeRequest {
+  string user_id = 1;
+}
