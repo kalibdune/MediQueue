@@ -1,0 +1,152 @@
+syntax = "proto3";
+
+package mediqueue.schedule.v1;
+
+// ScheduleService — кабинеты, услуги, расписания врачей и временные слоты.
+//
+// Сервер: runtime роль `schedule-service` (gRPC на :50053, через Envoy internal).
+// Клиенты: api-gateway (просмотр расписания, выбор слота),
+//           appointment-service (ReserveSlot / ReleaseSlot при бронировании).
+
+service ScheduleService {
+  // ---- Cabinets ----
+  rpc CreateCabinet      (CreateCabinetRequest)       returns (Cabinet);
+  rpc ListCabinets       (ListCabinetsRequest)        returns (ListCabinetsResponse);
+
+  // ---- Medical services ----
+  rpc CreateMedicalService (CreateMedicalServiceRequest) returns (MedicalService);
+  rpc ListMedicalServices  (ListMedicalServicesRequest)  returns (ListMedicalServicesResponse);
+
+  // ---- Doctor schedules ----
+  rpc CreateSchedule     (CreateScheduleRequest)      returns (ScheduleInfo);
+  rpc GetSchedule        (GetScheduleRequest)         returns (ScheduleInfo);
+  rpc ListSchedules      (ListSchedulesRequest)       returns (ListSchedulesResponse);
+
+  // ---- Time slots ----
+  rpc GenerateSlots      (GenerateSlotsRequest)       returns (GenerateSlotsResponse);
+  rpc ListAvailableSlots (ListAvailableSlotsRequest)  returns (ListAvailableSlotsResponse);
+  rpc ReserveSlot        (ReserveSlotRequest)         returns (TimeSlot);
+  rpc ReleaseSlot        (ReleaseSlotRequest)         returns (TimeSlot);
+}
+
+// ---------- Domain types ----------
+
+message Cabinet {
+  string id          = 1;  // UUID
+  string number      = 2;
+  int32  floor       = 3;  // 0 if not set
+  string description = 4;
+}
+
+message MedicalService {
+  string id               = 1;
+  string name             = 2;
+  int32  duration_minutes = 3;
+  int32  price_cents      = 4;
+  string description      = 5;
+}
+
+message ScheduleInfo {
+  string id         = 1;
+  string doctor_id  = 2;  // users.doctors.id
+  string work_date  = 3;  // "YYYY-MM-DD"
+  string starts_at  = 4;  // ISO 8601
+  string ends_at    = 5;
+  string cabinet_id = 6;  // optional, "" if none
+  int32  slot_count = 7;  // сколько слотов сгенерировано
+}
+
+message TimeSlot {
+  string id          = 1;
+  string schedule_id = 2;
+  string starts_at   = 3;  // ISO 8601
+  string ends_at     = 4;
+  bool   is_reserved = 5;
+}
+
+// ---------- Cabinet requests ----------
+
+message CreateCabinetRequest {
+  string number      = 1;
+  int32  floor       = 2;
+  string description = 3;
+}
+
+message ListCabinetsRequest {}
+
+message ListCabinetsResponse {
+  repeated Cabinet cabinets = 1;
+}
+
+// ---------- MedicalService requests ----------
+
+message CreateMedicalServiceRequest {
+  string name             = 1;
+  int32  duration_minutes = 2;
+  int32  price_cents      = 3;
+  string description      = 4;
+}
+
+message ListMedicalServicesRequest {}
+
+message ListMedicalServicesResponse {
+  repeated MedicalService services = 1;
+}
+
+// ---------- Schedule requests ----------
+
+message CreateScheduleRequest {
+  string doctor_id  = 1;
+  string work_date  = 2;  // "YYYY-MM-DD"
+  string starts_at  = 3;  // ISO 8601 datetime with tz
+  string ends_at    = 4;
+  string cabinet_id = 5;  // optional
+}
+
+message GetScheduleRequest {
+  string doctor_id  = 1;
+  string work_date  = 2;  // "YYYY-MM-DD"
+}
+
+message ListSchedulesRequest {
+  string doctor_id   = 1;  // optional filter
+  string date_from   = 2;  // "YYYY-MM-DD", optional
+  string date_to     = 3;  // "YYYY-MM-DD", optional
+  int32  limit       = 4;
+  int32  offset      = 5;
+}
+
+message ListSchedulesResponse {
+  repeated ScheduleInfo schedules = 1;
+  int32                 total     = 2;
+}
+
+// ---------- Time slot requests ----------
+
+message GenerateSlotsRequest {
+  string schedule_id       = 1;
+  int32  slot_duration_min = 2;  // minutes per slot, e.g. 15 or 30
+}
+
+message GenerateSlotsResponse {
+  repeated TimeSlot slots      = 1;
+  int32             generated  = 2;
+}
+
+message ListAvailableSlotsRequest {
+  string doctor_id  = 1;
+  string date_from  = 2;  // "YYYY-MM-DD"
+  string date_to    = 3;  // "YYYY-MM-DD"
+}
+
+message ListAvailableSlotsResponse {
+  repeated TimeSlot slots = 1;
+}
+
+message ReserveSlotRequest {
+  string slot_id = 1;
+}
+
+message ReleaseSlotRequest {
+  string slot_id = 1;
+}
