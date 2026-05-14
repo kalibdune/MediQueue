@@ -1,0 +1,100 @@
+syntax = "proto3";
+
+package mediqueue.users.v1;
+
+// UserService — управление профилями пациентов, врачей и справочником специальностей.
+//
+// Сервер: runtime роль `user-service` (gRPC на :50052, через Envoy internal).
+// Клиенты: api-gateway, appointment-service (проверка doctor_id).
+
+service UserService {
+  rpc CreatePatient    (CreatePatientRequest)    returns (PatientProfile);
+  rpc GetPatient       (GetPatientRequest)       returns (PatientProfile);
+  rpc UpdatePatient    (UpdatePatientRequest)    returns (PatientProfile);
+
+  rpc CreateSpecialty  (CreateSpecialtyRequest)  returns (Specialty);
+  rpc ListSpecialties  (ListSpecialtiesRequest)  returns (ListSpecialtiesResponse);
+
+  rpc CreateDoctor     (CreateDoctorRequest)     returns (DoctorProfile);
+  rpc GetDoctor        (GetDoctorRequest)        returns (DoctorProfile);
+  rpc ListDoctors      (ListDoctorsRequest)      returns (ListDoctorsResponse);
+}
+
+// ---------- Domain types ----------
+
+message Specialty {
+  string id          = 1;  // UUID
+  string name        = 2;
+  string description = 3;
+}
+
+message PatientProfile {
+  string id         = 1;  // patients.id (UUID)
+  string user_id    = 2;  // FK → auth.auth_users
+  string phone      = 3;  // optional
+  string birth_date = 4;  // "YYYY-MM-DD" or ""
+  string created_at = 5;  // ISO 8601
+}
+
+message DoctorProfile {
+  string id             = 1;  // doctors.id
+  string user_id        = 2;
+  string specialty_id   = 3;
+  string specialty_name = 4;
+  string bio            = 5;
+  string created_at     = 6;
+}
+
+// ---------- Patient requests ----------
+
+message CreatePatientRequest {
+  string user_id    = 1;
+  string phone      = 2;  // optional
+  string birth_date = 3;  // "YYYY-MM-DD" or ""
+}
+
+message GetPatientRequest {
+  string user_id = 1;
+}
+
+message UpdatePatientRequest {
+  string user_id    = 1;
+  string phone      = 2;
+  string birth_date = 3;
+}
+
+// ---------- Specialty requests ----------
+
+message CreateSpecialtyRequest {
+  string name        = 1;
+  string description = 2;
+}
+
+message ListSpecialtiesRequest {}
+
+message ListSpecialtiesResponse {
+  repeated Specialty specialties = 1;
+}
+
+// ---------- Doctor requests ----------
+
+message CreateDoctorRequest {
+  string user_id       = 1;
+  string specialty_id  = 2;
+  string bio           = 3;  // optional
+}
+
+message GetDoctorRequest {
+  string user_id = 1;
+}
+
+message ListDoctorsRequest {
+  string specialty_id = 1;  // optional filter, "" = all
+  int32  limit        = 2;  // default 20
+  int32  offset       = 3;
+}
+
+message ListDoctorsResponse {
+  repeated DoctorProfile doctors = 1;
+  int32                  total   = 2;
+}
