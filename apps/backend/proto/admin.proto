@@ -1,0 +1,135 @@
+syntax = "proto3";
+
+package mediqueue.admin.v1;
+
+// AdminService — административные операции над справочниками и пользователями.
+//
+// Сервер: runtime роль `admin-service` (gRPC на :50056, через Envoy internal).
+// Клиенты: api-gateway (REST /api/admin/*).
+//
+// Скоуп AdminService — только то, чего нет в доменных сервисах:
+//   * мутации справочников (update/delete),
+//   * управление техническими пользователями (роль, активность, листинг).
+// Создание/просмотр справочников выполняется через UserService и ScheduleService.
+
+service AdminService {
+  // ---- Specialty management ----
+  rpc UpdateSpecialty       (UpdateSpecialtyRequest)       returns (Specialty);
+  rpc DeleteSpecialty       (DeleteSpecialtyRequest)       returns (Empty);
+
+  // ---- Cabinet management ----
+  rpc UpdateCabinet         (UpdateCabinetRequest)         returns (Cabinet);
+  rpc DeleteCabinet         (DeleteCabinetRequest)         returns (Empty);
+
+  // ---- Medical service management ----
+  rpc UpdateMedicalService  (UpdateMedicalServiceRequest)  returns (MedicalService);
+  rpc DeleteMedicalService  (DeleteMedicalServiceRequest)  returns (Empty);
+
+  // ---- User management ----
+  rpc ListUsers             (ListUsersRequest)             returns (ListUsersResponse);
+  rpc SetUserActive         (SetUserActiveRequest)         returns (AuthUser);
+  rpc ChangeUserRole        (ChangeUserRoleRequest)        returns (AuthUser);
+}
+
+// ---------- Common ----------
+
+message Empty {}
+
+// ---------- Domain types ----------
+
+message Specialty {
+  string id          = 1;  // UUID
+  string name        = 2;
+  string description = 3;
+}
+
+message Cabinet {
+  string id          = 1;
+  string number      = 2;
+  int32  floor       = 3;
+  string description = 4;
+}
+
+message MedicalService {
+  string id               = 1;
+  string name             = 2;
+  int32  duration_minutes = 3;
+  int32  price_cents      = 4;
+  string description      = 5;
+}
+
+message AuthUser {
+  string id         = 1;  // UUID
+  string email      = 2;
+  string full_name  = 3;
+  string role       = 4;  // patient | doctor | admin
+  bool   is_active  = 5;
+  string created_at = 6;  // ISO 8601
+}
+
+// ---------- Specialty requests ----------
+
+message UpdateSpecialtyRequest {
+  string id          = 1;
+  string name        = 2;  // "" = не менять
+  string description = 3;  // "" = не менять; для очистки см. clear_description
+  bool   clear_description = 4;
+}
+
+message DeleteSpecialtyRequest {
+  string id = 1;
+}
+
+// ---------- Cabinet requests ----------
+
+message UpdateCabinetRequest {
+  string id          = 1;
+  string number      = 2;  // "" = не менять
+  int32  floor       = 3;  // 0 = не менять; для null см. clear_floor
+  bool   clear_floor = 4;
+  string description = 5;
+  bool   clear_description = 6;
+}
+
+message DeleteCabinetRequest {
+  string id = 1;
+}
+
+// ---------- Medical service requests ----------
+
+message UpdateMedicalServiceRequest {
+  string id                = 1;
+  string name              = 2;  // "" = не менять
+  int32  duration_minutes  = 3;  // 0 = не менять
+  int32  price_cents       = 4;  // -1 = не менять (валидное значение price ≥ 0)
+  string description       = 5;
+  bool   clear_description = 6;
+}
+
+message DeleteMedicalServiceRequest {
+  string id = 1;
+}
+
+// ---------- User requests ----------
+
+message ListUsersRequest {
+  string role   = 1;  // optional filter: "patient" | "doctor" | "admin", "" = all
+  string query  = 2;  // optional substring match по email/full_name
+  int32  limit  = 3;  // default 20, max 100
+  int32  offset = 4;
+}
+
+message ListUsersResponse {
+  repeated AuthUser users = 1;
+  int32             total = 2;
+}
+
+message SetUserActiveRequest {
+  string user_id   = 1;
+  bool   is_active = 2;
+}
+
+message ChangeUserRoleRequest {
+  string user_id = 1;
+  string role    = 2;  // "patient" | "doctor" | "admin"
+}

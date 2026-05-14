@@ -63,31 +63,35 @@ Anti-double-booking: `SELECT FOR UPDATE` + partial UNIQUE index в одной PG
 `worker.py` — OutboxProcessor (batch 100, poll 5 сек).
 `notification_service.py` — WebSocket `/ws/notifications?token=JWT`.
 
+### Phase 6 — AdminService + create_admin + seed ✅
+`proto/admin.proto` — AdminService:
+- Specialty: `UpdateSpecialty`, `DeleteSpecialty`
+- Cabinet: `UpdateCabinet`, `DeleteCabinet`
+- MedicalService: `UpdateMedicalService`, `DeleteMedicalService`
+- User: `ListUsers` (фильтр по role/query), `SetUserActive`, `ChangeUserRole`
+
+`modules/admin/{infrastructure/repository, application/use_cases, presentation/grpc_servicer, presentation/router}`.
+`runtime/admin_service.py` подключает `AdminServicer`.
+`runtime/create_admin.py` — идемпотентный upsert администратора
+(`INITIAL_ADMIN_EMAIL` + argon2id-хеш, повторный запуск не перетирает данные).
+`runtime/seed.py` — идемпотентная загрузка фикстур: 5 специальностей,
+3 кабинета, 3 услуги, 2 врача (auth_users + doctors), расписания на 7
+рабочих дней вперёд со слотами по 30 минут (Пн-Пт 09:00–13:00).
+
+`common/grpc_clients/admin.py` + REST-роутер `/api/admin/*`
+(`require_admin` на все маршруты).
+
 ---
 
 ## Предстоит
-
-### Phase 6 — AdminService + create_admin + seed
-**Цель:** управление справочниками и начальные данные.
-
-- `proto/admin.proto` — AdminService:
-  - Specialties CRUD (CreateSpecialty уже в UserService, но Delete/Update нужны Admin)
-  - Cabinets CRUD
-  - MedicalServices CRUD
-  - Users: ListUsers, SetUserActive/Inactive, ChangeUserRole
-- `modules/admin/{infrastructure, application, presentation/grpc_servicer}`
-- `runtime/admin_service.py` — подключить AdminServicer (убрать TODO)
-- `runtime/create_admin.py` — реализовать: upsert admin в `auth.auth_users` по
-  `INITIAL_ADMIN_EMAIL` + argon2-хеш пароля
-- `runtime/seed.py` — загрузить фикстуры: 5 специальностей, 3 кабинета, 3 услуги,
-  2 врача, расписание на неделю вперёд со слотами по 30 минут
 
 ### Phase 7 — Envoy configuration
 **Цель:** финализировать маршрутизацию всех сервисов.
 
 - `infra/envoy/internal.yaml` — добавить listeners для user-service (:50052),
-  schedule-service (:50053), appointment-service (:50054); retries (2 попытки),
-  timeouts (5 сек), circuit breaker (consecutive_5xx=5)
+  schedule-service (:50053), appointment-service (:50054),
+  admin-service (:50056); retries (2 попытки), timeouts (5 сек),
+  circuit breaker (consecutive_5xx=5)
 - `infra/envoy/edge.yaml` — добавить маршруты `/api/` → api-gateway,
   `/ws/` → notification-service (upgrade WebSocket), gzip-фильтр
 - Проверить `x-request-id` propagation end-to-end

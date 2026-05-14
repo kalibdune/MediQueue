@@ -15,6 +15,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 from mediqueue.common.errors import register_exception_handlers
 from mediqueue.common.grpc_clients import (
+    AdminClient,
     AppointmentClient,
     AuthClient,
     ScheduleClient,
@@ -23,6 +24,7 @@ from mediqueue.common.grpc_clients import (
 from mediqueue.common.logging import get_logger
 from mediqueue.common.middleware import RequestIDMiddleware
 from mediqueue.config import Settings, get_settings
+from mediqueue.modules.admin.presentation.router import router as admin_router
 from mediqueue.modules.appointments.presentation.router import (
     router as appointments_router,
 )
@@ -45,13 +47,18 @@ def create_app(settings: Settings) -> FastAPI:
         user_client = UserClient(settings.user_service_grpc_url)
         schedule_client = ScheduleClient(settings.schedule_service_grpc_url)
         appointment_client = AppointmentClient(settings.appointment_service_grpc_url)
+        admin_client = AdminClient(settings.admin_service_grpc_url)
 
         _.state.auth_client = auth_client
         _.state.user_client = user_client
         _.state.schedule_client = schedule_client
         _.state.appointment_client = appointment_client
+        _.state.admin_client = admin_client
 
-        log.info("api_gateway_started", grpc_clients=["auth", "user", "schedule", "appointment"])
+        log.info(
+            "api_gateway_started",
+            grpc_clients=["auth", "user", "schedule", "appointment", "admin"],
+        )
         try:
             yield
         finally:
@@ -60,6 +67,7 @@ def create_app(settings: Settings) -> FastAPI:
             await user_client.close()
             await schedule_client.close()
             await appointment_client.close()
+            await admin_client.close()
             log.info("api_gateway_stopped")
 
     app = FastAPI(
@@ -96,6 +104,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(users_router,        prefix="/api/users")
     app.include_router(schedule_router,     prefix="/api/schedule")
     app.include_router(appointments_router, prefix="/api/appointments")
+    app.include_router(admin_router,        prefix="/api/admin")
 
     return app
 

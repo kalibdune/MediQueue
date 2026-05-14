@@ -8,6 +8,7 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from mediqueue.common.errors import AuthenticationError, AuthorizationError
+from mediqueue.common.grpc_clients.admin import AdminClient
 from mediqueue.common.grpc_clients.appointments import AppointmentClient
 from mediqueue.common.grpc_clients.auth import AuthClient
 from mediqueue.common.grpc_clients.schedule import ScheduleClient
@@ -34,6 +35,10 @@ def get_schedule_client(request: Request) -> ScheduleClient:
 
 def get_appointment_client(request: Request) -> AppointmentClient:
     return request.app.state.appointment_client
+
+
+def get_admin_client(request: Request) -> AdminClient:
+    return request.app.state.admin_client
 
 
 # ---------- Auth dependencies ----------
