@@ -4,16 +4,17 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select, update
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from mediqueue.contracts.outbox_model import OutboxEvent
 from mediqueue.modules.appointments.infrastructure.models import (
     ACTIVE_APPOINTMENT_STATUSES,
     APPOINTMENT_STATUSES,
     Appointment,
 )
+from mediqueue.modules.users.infrastructure.models import Patient
 
 # Прямой доступ к time_slots — SELECT FOR UPDATE живёт здесь, а не в schedule-service,
 # чтобы BookAppointment и INSERT выполнялись в одной PG-транзакции (ACID).
@@ -168,3 +169,68 @@ class AppointmentRepository:
             base.order_by(Appointment.starts_at).limit(limit).offset(offset)
         )
         return list(rows.scalars().all()), total
+
+    async def get_patient_user_id(
+        self, session: AsyncSession, patient_id: uuid.UUID
+    ) -> uuid.UUID | None:
+        """Вернуть auth.auth_users.id по users.patients.id."""
+        result = await session.execute(
+            select(Patient.user_id).where(Patient.id == patient_id)
+        )
+        return result.scalar_one_or_none()
+
+
+class OutboxRepository:
+    async def create(
+        self,
+        session: AsyncSession,
+        *,
+        aggregate_type: str,
+        aggregate_id: str,
+        event_type: str,
+        payload: dict[str, Any],
+    ) -> OutboxEvent:
+        event = OutboxEvent(
+            aggregate_type=aggregate_type,
+            aggregate_id=aggregate_id,
+            event_type=event_type,
+            payload=payload,
+        )
+        session.add(event)
+        await session.flush()
+        return event
+
+    async def fetch_unprocessed(
+        self, session: AsyncSession, *, limit: int = 100
+    ) -> list[OutboxEvent]:
+        """SELECT FOR UPDATE SKIP LOCKED — batch для worker-а."""
+        result = await session.execute(
+            select(OutboxEvent)
+            .where(OutboxEvent.processed_at.is_(None))
+            .order_by(OutboxEvent.created_at)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        return list(result.scalars().all())
+
+    async def mark_processed(
+        self, session: AsyncSession, event_id: uuid.UUID
+    ) -> None:
+        from datetime import timezone
+        await session.execute(
+            update(OutboxEvent)
+            .where(OutboxEvent.id == event_id)
+            .values(processed_at=datetime.now(timezone.utc))
+        )
+
+    async def mark_failed(
+        self, session: AsyncSession, event_id: uuid.UUID, *, error: str
+    ) -> None:
+        await session.execute(
+            update(OutboxEvent)
+            .where(OutboxEvent.id == event_id)
+            .values(
+                attempts=OutboxEvent.attempts + 1,
+                last_error=error[:1024],
+            )
+        )

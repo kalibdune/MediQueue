@@ -24,7 +24,10 @@ from mediqueue.common.errors import (
     ValidationFailedError,
 )
 from mediqueue.modules.appointments.infrastructure.models import APPOINTMENT_STATUSES
-from mediqueue.modules.appointments.infrastructure.repository import AppointmentRepository
+from mediqueue.modules.appointments.infrastructure.repository import (
+    AppointmentRepository,
+    OutboxRepository,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -81,6 +84,7 @@ class BookAppointmentUseCase:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
         self._repo = AppointmentRepository()
+        self._outbox = OutboxRepository()
 
     async def execute(
         self,
@@ -127,6 +131,24 @@ class BookAppointmentUseCase:
                 idempotency_key=idempotency_key or None,
             )
             # Барьер 2 срабатывает автоматически при INSERT — partial UNIQUE index в PG.
+
+            # Outbox: уведомить пациента об успешной записи.
+            user_id = await self._repo.get_patient_user_id(session, pid)
+            if user_id is not None:
+                await self._outbox.create(
+                    session,
+                    aggregate_type="appointment",
+                    aggregate_id=str(appointment.id),
+                    event_type="appointment.booked",
+                    payload={
+                        "appointment_id": str(appointment.id),
+                        "user_id": str(user_id),
+                        "doctor_id": str(did),
+                        "starts_at": appointment.starts_at.isoformat(),
+                        "ends_at": appointment.ends_at.isoformat(),
+                    },
+                )
+
             await session.commit()
             return _to_dto(appointment)
 
@@ -149,6 +171,7 @@ class CancelAppointmentUseCase:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
         self._repo = AppointmentRepository()
+        self._outbox = OutboxRepository()
 
     async def execute(
         self, *, appointment_id: str, reason: str = "patient"
@@ -177,6 +200,23 @@ class CancelAppointmentUseCase:
             # Освобождаем слот в той же транзакции.
             await self._repo.mark_slot_free(session, appointment.slot_id)
             updated = await self._repo.get_by_id(session, aid)
+
+            # Outbox: уведомить пациента об отмене.
+            user_id = await self._repo.get_patient_user_id(session, appointment.patient_id)
+            if user_id is not None:
+                await self._outbox.create(
+                    session,
+                    aggregate_type="appointment",
+                    aggregate_id=str(aid),
+                    event_type="appointment.cancelled",
+                    payload={
+                        "appointment_id": str(aid),
+                        "user_id": str(user_id),
+                        "status": new_status,
+                        "starts_at": appointment.starts_at.isoformat(),
+                    },
+                )
+
             await session.commit()
             return _to_dto(updated)  # type: ignore[arg-type]
 
