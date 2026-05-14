@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+package mediqueue.appointments.v1;
+
+// AppointmentService — запись пациента к врачу.
+//
+// Сервер: runtime роль `appointment-service` (gRPC на :50054, через Envoy internal).
+// Клиенты: api-gateway.
+//
+// Защита от двойного бронирования (два барьера):
+//   1. SELECT ... FOR UPDATE на schedule.time_slots внутри одной транзакции PG;
+//   2. Partial UNIQUE index на appointments(slot_id) WHERE status NOT IN (cancelled/no_show).
+
+service AppointmentService {
+  rpc BookAppointment      (BookAppointmentRequest)      returns (AppointmentInfo);
+  rpc GetAppointment       (GetAppointmentRequest)       returns (AppointmentInfo);
+  rpc CancelAppointment    (CancelAppointmentRequest)    returns (AppointmentInfo);
+  rpc ConfirmAppointment   (ConfirmAppointmentRequest)   returns (AppointmentInfo);
+  rpc CompleteAppointment  (CompleteAppointmentRequest)  returns (AppointmentInfo);
+  rpc ListPatientAppointments (ListPatientAppointmentsRequest) returns (AppointmentListResponse);
+  rpc ListDoctorAppointments  (ListDoctorAppointmentsRequest)  returns (AppointmentListResponse);
+}
+
+// ---------- Domain types ----------
+
+message AppointmentInfo {
+  string id              = 1;
+  string patient_id      = 2;  // users.patients.id
+  string doctor_id       = 3;  // users.doctors.id
+  string slot_id         = 4;  // schedule.time_slots.id
+  string service_id      = 5;  // schedule.medical_services.id, optional
+  string starts_at       = 6;  // ISO 8601
+  string ends_at         = 7;
+  string status          = 8;  // created|confirmed|cancelled_by_patient|cancelled_by_clinic|completed|no_show
+  string notes           = 9;
+  string idempotency_key = 10;
+  string created_at      = 11;
+  string updated_at      = 12;
+}
+
+// ---------- Requests ----------
+
+message BookAppointmentRequest {
+  string patient_id       = 1;
+  string doctor_id        = 2;
+  string slot_id          = 3;
+  string service_id       = 4;  // optional
+  string notes            = 5;  // optional
+  string idempotency_key  = 6;  // optional, for deduplication
+}
+
+message GetAppointmentRequest {
+  string appointment_id = 1;
+}
+
+message CancelAppointmentRequest {
+  string appointment_id = 1;
+  string reason         = 2;  // "patient" | "clinic"
+}
+
+message ConfirmAppointmentRequest {
+  string appointment_id = 1;
+}
+
+message CompleteAppointmentRequest {
+  string appointment_id = 1;
+}
+
+message ListPatientAppointmentsRequest {
+  string patient_id = 1;
+  string status     = 2;  // optional filter
+  int32  limit      = 3;
+  int32  offset     = 4;
+}
+
+message ListDoctorAppointmentsRequest {
+  string doctor_id  = 1;
+  string date_from  = 2;  // "YYYY-MM-DD", optional
+  string date_to    = 3;
+  string status     = 4;  // optional filter
+  int32  limit      = 5;
+  int32  offset     = 6;
+}
+
+message AppointmentListResponse {
+  repeated AppointmentInfo appointments = 1;
+  int32                    total        = 2;
+}
