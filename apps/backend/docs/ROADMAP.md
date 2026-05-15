@@ -106,22 +106,48 @@ content-type: json/html/css/svg).
 - `RequestIDInterceptor` server-side читает metadata и связывает контекст
 - structlog подставляет `request_id` во все записи
 
+### Phase 8 — Integration tests ✅
+
+Инструмент: `pytest` + `pytest-asyncio` + `testcontainers-python`
+(extras: postgres, redis).
+
+`tests/conftest.py` — session-scoped fixtures: PostgreSQL и Redis в
+testcontainers, `DATABASE_URL` / `REDIS_URL` экспортируются в env до
+инициализации Settings, Alembic программно прогоняет миграции на тестовой БД,
+autouse `_clean_db` делает `TRUNCATE ... RESTART IDENTITY CASCADE` по всем
+семи схемам между тестами (быстрее, чем перезапуск миграций).
+
+`tests/integration/conftest.py` — `booking_setup` fixture создаёт связку:
+specialty + cabinet + service + doctor (auth_user) + patient (auth_user) +
+schedule на завтра + 3 слота по 30 минут.
+
+`tests/integration/test_book_appointment.py`:
+- полный flow: book → slot.is_reserved=True, appointment.status=created,
+  outbox row appointment.booked с user_id пациента
+- идемпотентность: повторный вызов с тем же ключом возвращает тот же id
+  и не плодит outbox
+- конфликт: попытка занять уже зарезервированный слот → ConflictError
+- NotFoundError на неизвестный slot_id
+- cancel: слот освобождается, outbox получает appointment.cancelled
+- двойная отмена → ConflictError
+
+`tests/integration/test_anti_double_booking.py` (помечен `slow`):
+- параметризованный тест 5/20 параллельных корутин на один слот:
+  ровно одна успешная бронь, остальные ConflictError
+- проверка, что в БД только одна активная запись на слот
+- конкурентные брони на разные слоты не мешают друг другу
+- после отмены slot снова доступен — partial UNIQUE INDEX это позволяет
+
+`tests/integration/test_outbox_processor.py`:
+- `_process_batch` из worker.py публикует JSON в Redis Pub/Sub
+  `mediqueue:notifications:{user_id}`, payload содержит event_type/aggregate_id
+- повторный запуск не публикует повторно — `processed_at IS NOT NULL` фильтрует
+- событие без user_id в payload не публикуется, но всё равно помечается
+  обработанным (чтобы не зависало в outbox навсегда)
+
 ---
 
 ## Предстоит
-
-### Phase 8 — Integration tests
-**Цель:** покрыть критичные пути с реальными PG + Redis.
-
-Инструмент: `pytest` + `testcontainers-python`.
-
-- `tests/integration/test_book_appointment.py` — полный booking flow:
-  create specialty → create doctor → create schedule → generate slots → book →
-  verify outbox row → verify slot reserved
-- `tests/integration/test_anti_double_booking.py` — конкурентные запросы
-  на один слот: только один должен успешно забронировать
-- `tests/integration/test_outbox_processor.py` — worker публикует в Redis,
-  mock-subscriber получает сообщение
 
 ### Phase 9 — Unit tests
 **Цель:** покрыть use cases и domain-логику без БД.
