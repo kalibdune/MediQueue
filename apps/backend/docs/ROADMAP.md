@@ -147,17 +147,42 @@ schedule на завтра + 3 слота по 30 минут.
 
 ---
 
+### Phase 9 — Unit tests ✅
+
+`tests/unit/conftest.py` — переопределяет родительские autouse-фикстуры,
+чтобы unit-тесты не поднимали testcontainers. `session_factory`-stub через
+`asynccontextmanager`; репозитории заменяются `AsyncMock` прямо в тесте.
+
+Покрытие по `application/`:
+
+| Модуль | Coverage |
+|--------|----------|
+| auth | 100 % |
+| schedule | 100 % |
+| users | 100 % |
+| appointments | 98 % |
+| admin | 90 % |
+
+Итого 114 тестов, 0.75 с, без Docker/PG/Redis.
+
+- `tests/unit/test_auth_use_cases.py` — Register, Login (пароль/disabled),
+  RefreshTokens (rotation, expired, revoked, malformed), Logout (idempotency),
+  ValidateToken (stateless), GetMe
+- `tests/unit/test_users_use_cases.py` — CreateSpecialty/List, Patient CRUD,
+  Doctor (specialty not found, conflict)
+- `tests/unit/test_schedule_use_cases.py` — Cabinet/MedicalService CRUD,
+  CreateSchedule (inverted range, conflict), GenerateSlots (все граничные
+  случаи: window too short, already exists, schedule not found), Reserve/Release
+- `tests/unit/test_appointments_use_cases.py` — BookAppointment (idempotency,
+  slot taken, no outbox without user_id), Cancel (state machine, reasons),
+  Confirm/Complete (valid/invalid transitions), List (clamp limits)
+- `tests/unit/test_admin_use_cases.py` — UpdateSpecialty/Cabinet/Service
+  (name clash), Delete (FK violation → ConflictError), ListUsers, SetActive
+  (noop if unchanged), ChangeRole (noop + unknown role)
+
+---
+
 ## Предстоит
-
-### Phase 9 — Unit tests
-**Цель:** покрыть use cases и domain-логику без БД.
-
-- `tests/unit/test_auth_use_cases.py` — RegisterUseCase, LoginUseCase (mock repo)
-- `tests/unit/test_appointment_use_cases.py` — BookAppointment idempotency,
-  CancelAppointment state machine
-- `tests/unit/test_generate_slots.py` — граничные случаи: расписание короче
-  слота, ровно кратно, не кратно
-- Покрытие цели: ≥ 70 % по `application/` слоям
 
 ### Phase 10 — API / Contract tests
 **Цель:** E2E через живой api-gateway + моки gRPC-сервисов.
