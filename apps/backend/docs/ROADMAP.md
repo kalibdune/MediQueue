@@ -215,21 +215,27 @@ schedule на завтра + 3 слота по 30 минут.
 - structlog: `_add_request_id` → `_add_trace_id`, ключ `request_id` → `trace_id` в JSON-логах;
   все остальные ключи snake_case (было уже корректно)
 
-## Предстоит
+### Phase 12 — Docker Compose production-ready + документация ✅
 
-### Phase 12 — Docker Compose production-ready + документация
 **Цель:** запуск всего стека одной командой.
 
-- `docker-compose.yml` — health checks для каждой роли:
-  - `migrator` → depends_on: postgres (condition: healthy)
-  - gRPC-сервисы → `grpc_health_probe` или HTTP /healthz через Envoy
-  - `worker` → custom check (SELECT 1 FROM events.outbox LIMIT 1)
-- `docker-compose.scale.yml` — горизонтальное масштабирование api-gateway
-  и appointment-service (2 реплики), Envoy балансировка ROUND_ROBIN
-- `README.md` — пополнить: схема взаимодействия сервисов, переменные окружения,
-  инструкция запуска demo-стека
-- `docs/architecture.md` — финальное описание: ADL (Architecture Decision Log),
-  схема данных, gRPC-контракты, flow бронирования
+- `scripts/grpc_healthcheck.py` — Python gRPC health probe (`grpc.health.v1.Health/Check`).
+  Используется как HEALTHCHECK для всех gRPC-ролей в Compose.
+- `scripts/worker_healthcheck.py` — asyncpg-probe: `SELECT 1 FROM events.outbox LIMIT 1`.
+- `Dockerfile` — scripts/ копируется в runtime-образ.
+- `docker-compose.yml`:
+  - `backend-migrator` — `restart: "no"`, все runtime-роли ждут
+    `condition: service_completed_successfully`.
+  - gRPC-сервисы (auth/user/schedule/appointment/admin) — HEALTHCHECK через
+    `grpc_healthcheck.py 127.0.0.1:50051`.
+  - `backend-worker` — HEALTHCHECK через `worker_healthcheck.py`.
+  - `x-grpc-healthcheck` YAML-якорь для переиспользования.
+- `docker-compose.scale.yml` — добавлен `backend-api-gateway: replicas: 2`;
+  комментарий про Envoy ROUND_ROBIN балансировку.
+- `README.md` — переработан: секция переменных окружения, таблица health checks,
+  таблица масштабирования, секция тестов.
+- `docs/architecture.md` — добавлены разделы 13 (Prometheus метрики) и 14 (health checks);
+  раздел 12 переименован в trace_id.
 
 ---
 

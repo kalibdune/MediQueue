@@ -18,13 +18,13 @@
 
 | Слой | Технологии |
 |---|---|
-| Backend | Python 3.12, FastAPI, Granian, SQLAlchemy 2.x async, asyncpg, Alembic, Pydantic v2, structlog, grpcio.aio, PyJWT, argon2-cffi |
+| Backend | Python 3.12, FastAPI 0.115, Granian, SQLAlchemy 2.x async, asyncpg, Alembic, Pydantic v2, structlog, grpcio.aio, PyJWT, argon2-cffi |
 | Frontend | React 18 + TypeScript, Vite, React Router, TanStack Query, axios, React Hook Form + Zod, Ant Design |
-| Базы данных | PostgreSQL 16 (schemas), Redis 7 (cache, pub/sub) |
-| Сетевой слой | Envoy Proxy 1.31 (edge + internal centralized) |
-| Контейнеризация | Podman (локально), Docker (CI/деплой), Docker Compose v2 |
-| CI/CD | GitHub Actions, GitHub Container Registry |
-| Тесты | pytest, pytest-asyncio, hypothesis, schemathesis, testcontainers |
+| Базы данных | PostgreSQL 17 (7 schemas), Redis 7 (Pub/Sub + кеш refresh-токенов) |
+| Сетевой слой | Envoy Proxy 1.31 (edge + internal centralized), gRPC health checking |
+| Observability | Prometheus метрики (`/metrics`), structlog JSON, `trace_id` сквозь весь стек |
+| Контейнеризация | Podman 5.x / Docker Compose v2, единый image |
+| Тесты | pytest, pytest-asyncio, testcontainers, httpx ASGITransport |
 
 ## Структура репозитория
 
@@ -34,9 +34,8 @@
 │   ├── backend/                # Единое backend-приложение (один image)
 │   │   ├── mediqueue/
 │   │   │   ├── config/         # Pydantic Settings
-│   │   │   ├── common/         # logging, middleware, db, redis, security, ...
-│   │   │   ├── cli/            # migrate, seed, create-admin
-│   │   │   ├── runtime/        # точки входа на роль (api-gateway, auth-service, ...)
+│   │   │   ├── common/         # logging, middleware, db, redis, security, metrics, grpc_utils
+│   │   │   ├── runtime/        # точки входа на роль (api-gateway, auth-service, worker, ...)
 │   │   │   ├── contracts/      # доменные события и общие схемы
 │   │   │   └── modules/        # bounded contexts
 │   │   │       ├── auth/{domain,application,infrastructure,presentation}
@@ -46,6 +45,8 @@
 │   │   │       ├── notifications/...
 │   │   │       └── admin/...
 │   │   ├── alembic/            # Один Alembic на все schemas
+│   │   ├── proto/              # .proto-контракты gRPC (auth, user, schedule, appointment, admin)
+│   │   ├── scripts/            # gen_proto.py, grpc_healthcheck.py, worker_healthcheck.py
 │   │   ├── tests/{unit,integration,contract,api}
 │   │   ├── pyproject.toml
 │   │   └── Dockerfile
@@ -53,84 +54,134 @@
 │       ├── src/
 │       ├── package.json
 │       └── Dockerfile
-├── libs/proto/                 # .proto-контракты gRPC
 ├── infra/
-│   ├── envoy/                  # edge.yaml, internal.yaml
-│   ├── nginx/                  # nginx для отдачи статики frontend
-│   ├── compose/                # docker-compose.prod.yml
-│   └── scripts/                # deploy.sh и пр.
-├── docs/                       # architecture, 12factor, ADR, диаграммы
+│   └── envoy/                  # edge.yaml, internal.yaml
+├── docs/                       # architecture, 12factor, ADR
 ├── docker-compose.yml          # локальный полный стек
-├── docker-compose.scale.yml    # сценарии масштабирования ролей
-├── .env.example
-└── .github/workflows/ci.yml
+├── docker-compose.scale.yml    # override для масштабирования ролей
+└── .env.example
 ```
 
-## Быстрый старт (локальная разработка)
+## Быстрый старт (Podman)
 
-Требования на хосте: **podman 5.x** (или docker) и **git**. Всё остальное
-(Python, Node.js, Poetry, npm) запускается внутри контейнеров.
+Требования: **Podman 5.x** (или Docker) и **git**.
 
 ```bash
 git clone <repo-url> mediqueue
 cd mediqueue
-cp .env.example .env
-
-# Сборка и запуск всего стека
+cp .env.example .env          # отредактировать JWT_SECRET и пароли
+# подъём всего стека (миграция запускается автоматически)
 podman compose up --build
+```
 
-# В отдельном терминале — миграции и сиды (one-off контейнеры)
-podman compose run --rm migrator
+После того как все сервисы перейдут в `healthy`:
+
+```bash
+# Загрузка тестовых данных и создание администратора (одноразово)
 podman compose run --rm seed
 podman compose run --rm create-admin
 ```
 
-После этого:
+Доступные адреса:
 
-- Frontend: <http://localhost> (через Envoy edge → nginx)
-- REST API: <http://localhost/api>
-- WebSocket: ws://localhost/ws/notifications
-- Envoy admin: <http://localhost:9901>
+| Точка входа | URL |
+|---|---|
+| Frontend | <http://localhost> |
+| REST API | <http://localhost/api> |
+| API docs (Swagger) | <http://localhost/api/docs> |
+| WebSocket | `ws://localhost/ws/notifications?token=<JWT>` |
+| Prometheus метрики | <http://localhost/api/metrics> (api-gateway) |
+| Envoy edge admin | <http://localhost:9901> |
+| Envoy internal admin | <http://localhost:9902> |
+
+## Переменные окружения
+
+Полный список задаётся в `.env` (скопируйте из `.env.example`).
+Обязательно измените секретные значения перед деплоем.
+
+| Переменная | По умолчанию | Описание |
+|---|---|---|
+| `JWT_SECRET` | `change-me-in-production-...` | Секрет подписи JWT — **сменить** |
+| `POSTGRES_DB` | `mediqueue` | Имя базы данных |
+| `POSTGRES_USER` | `mediqueue` | Пользователь PostgreSQL |
+| `POSTGRES_PASSWORD` | `mediqueue_dev_password` | Пароль — **сменить** |
+| `INITIAL_ADMIN_EMAIL` | `admin@mediqueue.local` | Email первого администратора |
+| `INITIAL_ADMIN_PASSWORD` | `ChangeMeAdmin123!` | Пароль администратора — **сменить** |
+| `APP_ENV` | `dev` | Окружение (`dev` / `prod`) |
+| `LOG_LEVEL` | `INFO` | Уровень логирования |
+| `JWT_ACCESS_TTL_SECONDS` | `900` | TTL access-токена (15 мин) |
+| `JWT_REFRESH_TTL_SECONDS` | `1209600` | TTL refresh-токена (14 дней) |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost,...` | Список допустимых CORS origins |
 
 ## Демо-сценарий
 
 1. Открыть фронтенд, зарегистрироваться как пациент.
 2. Войти под админом (email/пароль из `.env`), создать врача и расписание.
 3. Под пациентом выбрать врача, забронировать слот.
-4. Получить WebSocket-уведомление в шапке UI без перезагрузки.
-5. Открыть второй браузер с пользователем-врачом, увидеть новую запись.
+4. Получить WebSocket-уведомление без перезагрузки страницы.
+5. Войти под врачом — увидеть новую запись в расписании.
 
 ## Масштабирование ролей
 
 ```bash
-podman compose up --scale backend-appointment-service=3 \
-                  --scale backend-notification-service=2
+# Запуск с увеличенным числом реплик (Envoy балансирует ROUND_ROBIN)
+podman compose -f docker-compose.yml -f docker-compose.scale.yml up
 ```
 
-Envoy балансирует трафик. Подробнее — [docs/architecture.md](docs/architecture.md).
+Роли по умолчанию в scale-конфиге:
+
+| Роль | Реплики |
+|---|---|
+| `backend-api-gateway` | 2 |
+| `backend-appointment-service` | 3 |
+| `backend-notification-service` | 2 |
+| `backend-worker` | 2 |
 
 ## Один image — много ролей
 
 ```bash
-# Тот же образ, разные SERVICE_ROLE:
-podman run -e SERVICE_ROLE=api-gateway   mediqueue/backend:latest
-podman run -e SERVICE_ROLE=migrator      mediqueue/backend:latest
-podman run -e SERVICE_ROLE=create-admin  mediqueue/backend:latest
+# Тот же образ запускается с разной ролью через SERVICE_ROLE:
+podman run -e SERVICE_ROLE=api-gateway    mediqueue/backend:dev
+podman run -e SERVICE_ROLE=auth-service   mediqueue/backend:dev
+podman run -e SERVICE_ROLE=migrator       mediqueue/backend:dev
+podman run -e SERVICE_ROLE=create-admin   mediqueue/backend:dev
 ```
 
-## Производственный деплой
+## Health checks
 
-См. [infra/compose/docker-compose.prod.yml](infra/compose/docker-compose.prod.yml)
-и [infra/scripts/deploy.sh](infra/scripts/deploy.sh). На сервере достаточно
-`docker` + `docker compose`.
+| Роль | Механизм |
+|---|---|
+| `api-gateway`, `notification-service` | HTTP GET `/healthz` |
+| `auth-service`, `user-service`, `schedule-service`, `appointment-service`, `admin-service` | `grpc.health.v1.Health/Check` (Python script) |
+| `worker` | `SELECT 1 FROM events.outbox LIMIT 1` (asyncpg) |
+| `postgres` | `pg_isready` |
+| `redis` | `redis-cli ping` |
+
+## Тесты
+
+```bash
+cd apps/backend
+export PATH="$HOME/.local/bin:$PATH"
+
+# Unit (без контейнеров, ~0.75 с)
+poetry run pytest -m unit
+
+# Integration (testcontainers PG + Redis)
+poetry run pytest -m integration
+
+# API / Contract
+poetry run pytest tests/api tests/contract
+```
+
+Покрытие по `application/`: auth 100%, schedule 100%, users 100%,
+appointments 98%, admin 90%.
 
 ## Документация
 
-- [docs/architecture.md](docs/architecture.md) — обзор архитектуры, C4-диаграммы,
-  обоснование модульного монолита с runtime-ролями.
+- [docs/architecture.md](docs/architecture.md) — обзор архитектуры, bounded contexts, outbox, защита от двойного бронирования, Envoy, Prometheus.
 - [docs/12factor.md](docs/12factor.md) — соответствие 12-factor methodology.
 - [docs/adr/](docs/adr/) — Architecture Decision Records.
-- [docs/diagrams/](docs/diagrams/) — UML, ERD, sequence-диаграммы.
+- [apps/backend/docs/ROADMAP.md](apps/backend/docs/ROADMAP.md) — статус фаз реализации.
 
 ## Лицензия
 

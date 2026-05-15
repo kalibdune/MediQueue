@@ -3,11 +3,15 @@
 # Совместим с `podman compose` (Podman 5.x) и `docker compose v2`.
 #
 # Сценарии:
-#   подъём всего:                podman compose up --build
-#   масштабирование роли:        podman compose up --scale backend-appointment-service=3
-#   one-off контейнеры:          podman compose run --rm migrator
-#                                podman compose run --rm seed
-#                                podman compose run --rm create-admin
+#   подъём всего (миграция запустится автоматически):
+#       podman compose up --build
+#
+#   одноразовые задачи (после up):
+#       podman compose run --rm seed
+#       podman compose run --rm create-admin
+#
+#   масштабирование:
+#       podman compose -f docker-compose.yml -f docker-compose.scale.yml up
 # =============================================================================
 
 x-backend-image: &backend-image
@@ -41,6 +45,14 @@ x-backend-env: &backend-env
     NOTIFICATION_SERVICE_GRPC_URL: envoy-internal:50055
     ADMIN_SERVICE_GRPC_URL: envoy-internal:50056
 
+x-grpc-healthcheck: &grpc-healthcheck
+    healthcheck:
+        test: ["CMD", "python", "/app/scripts/grpc_healthcheck.py", "127.0.0.1:50051"]
+        interval: 10s
+        timeout: 5s
+        start_period: 20s
+        retries: 3
+
 x-backend-base: &backend-base
     <<: *backend-image
     restart: unless-stopped
@@ -49,6 +61,8 @@ x-backend-base: &backend-base
             condition: service_healthy
         redis:
             condition: service_healthy
+        backend-migrator:
+            condition: service_completed_successfully
 
 services:
     # ----- Attached resources -----
@@ -134,6 +148,17 @@ services:
         ports:
             - "9902:9902"
 
+    # ----- Авто-миграция (запускается до backend-сервисов) -----
+    backend-migrator:
+        <<: *backend-image
+        environment:
+            <<: *backend-env
+            SERVICE_ROLE: migrator
+        depends_on:
+            postgres:
+                condition: service_healthy
+        restart: "no"
+
     # ----- Backend runtime-роли (один image, разный SERVICE_ROLE) -----
     backend-api-gateway:
         <<: *backend-base
@@ -145,7 +170,7 @@ services:
             - "8000"
 
     backend-auth-service:
-        <<: *backend-base
+        <<: [*backend-base, *grpc-healthcheck]
         environment:
             <<: *backend-env
             SERVICE_ROLE: auth-service
@@ -154,7 +179,7 @@ services:
             - "50051"
 
     backend-user-service:
-        <<: *backend-base
+        <<: [*backend-base, *grpc-healthcheck]
         environment:
             <<: *backend-env
             SERVICE_ROLE: user-service
@@ -163,7 +188,7 @@ services:
             - "50051"
 
     backend-schedule-service:
-        <<: *backend-base
+        <<: [*backend-base, *grpc-healthcheck]
         environment:
             <<: *backend-env
             SERVICE_ROLE: schedule-service
@@ -172,7 +197,7 @@ services:
             - "50051"
 
     backend-appointment-service:
-        <<: *backend-base
+        <<: [*backend-base, *grpc-healthcheck]
         environment:
             <<: *backend-env
             SERVICE_ROLE: appointment-service
@@ -192,7 +217,7 @@ services:
             - "8001"
 
     backend-admin-service:
-        <<: *backend-base
+        <<: [*backend-base, *grpc-healthcheck]
         environment:
             <<: *backend-env
             SERVICE_ROLE: admin-service
@@ -205,19 +230,14 @@ services:
         environment:
             <<: *backend-env
             SERVICE_ROLE: worker
+        healthcheck:
+            test: ["CMD", "python", "/app/scripts/worker_healthcheck.py"]
+            interval: 15s
+            timeout: 5s
+            start_period: 20s
+            retries: 3
 
     # ----- One-off административные процессы (запускаются вручную через `compose run`) -----
-    migrator:
-        <<: *backend-image
-        environment:
-            <<: *backend-env
-            SERVICE_ROLE: migrator
-        depends_on:
-            postgres:
-                condition: service_healthy
-        profiles: ["tools"]
-        restart: "no"
-
     seed:
         <<: *backend-image
         environment:

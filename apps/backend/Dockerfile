@@ -72,14 +72,16 @@ COPY --from=builder --chown=mediqueue:mediqueue /build/.venv /app/.venv
 COPY --from=builder --chown=mediqueue:mediqueue /build/mediqueue /app/mediqueue
 COPY --from=builder --chown=mediqueue:mediqueue /build/alembic /app/alembic
 COPY --from=builder --chown=mediqueue:mediqueue /build/alembic.ini /app/alembic.ini
+COPY --from=builder --chown=mediqueue:mediqueue /build/scripts /app/scripts
 
 USER mediqueue
 
-# Healthcheck — все HTTP-роли отвечают на /healthz. gRPC-роли проверяются через grpc_health_probe (опционально).
-HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=3 \
+# Default healthcheck for HTTP roles (api-gateway, notification-service).
+# gRPC roles and worker override this in docker-compose.yml.
+HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import os,sys,urllib.request as u; \
         port=os.environ.get('HTTP_PORT','8000'); \
-        u.urlopen(f'http://127.0.0.1:{port}/healthz', timeout=2).read(); \
+        u.urlopen(f'http://127.0.0.1:{port}/healthz', timeout=3).read(); \
         sys.exit(0)" || exit 1
 
 ENTRYPOINT ["/usr/bin/tini", "--", "python", "-m", "mediqueue.main"]

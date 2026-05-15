@@ -2,15 +2,20 @@
 # Override для демонстрации масштабирования ролей.
 # Использование:
 #   podman compose -f docker-compose.yml -f docker-compose.scale.yml up
-#   podman compose -f docker-compose.yml -f docker-compose.scale.yml \
-#       up --scale backend-appointment-service=3 \
-#          --scale backend-notification-service=2
+#
+# Envoy internal: ROUND_ROBIN lb-policy через STRICT_DNS cluster — балансирует
+# gRPC-запросы между всеми репликами appointment-service и admin-service.
+# Envoy edge: ROUND_ROBIN между репликами api-gateway и notification-service.
 #
 # Внимание: при scale > 1 нельзя пробрасывать host-порты (конфликт),
 # поэтому здесь только expose. Реальные порты держит Envoy.
 # =============================================================================
 
 services:
+    backend-api-gateway:
+        deploy:
+            replicas: 2
+
     backend-appointment-service:
         deploy:
             replicas: 3

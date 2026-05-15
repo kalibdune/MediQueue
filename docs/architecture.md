@@ -301,17 +301,50 @@ runtime-ролями:
 - health checks по `/grpc.health.v1.Health/Check`;
 - request_id propagation в gRPC metadata.
 
-## 12. Поток request_id
+## 12. Поток request_id / trace_id
 
 ```
 client request
-    └─> edge envoy:                 set X-Request-ID if absent
-        └─> api-gateway:            extract, put into structlog context
+    └─> edge envoy:                 set X-Request-ID if absent (UUID v4)
+        └─> api-gateway:            extract into contextvar, structlog: trace_id
             └─> internal envoy:     propagate header into gRPC metadata
-                └─> appointment-svc: extract metadata, structlog context
+                └─> appointment-svc: extract metadata → contextvar → structlog
                     └─> internal envoy: propagate to schedule-svc
                         └─> schedule-svc: same
 ```
 
-Все JSON-логи содержат поле `request_id`, что позволяет связать всю
+Все JSON-логи содержат поле `trace_id`, что позволяет связать полную
 цепочку обработки одного клиентского запроса.
+
+## 13. Observability — Prometheus метрики
+
+**api-gateway** экспонирует `/metrics` через `prometheus-fastapi-instrumentator`:
+
+- `http_requests_total{handler, method, status_code}` — счётчик HTTP-запросов;
+- `http_request_duration_seconds` — гистограмма latency.
+
+**gRPC-сервисы** оснащены `PrometheusServerInterceptor` (`common/grpc_utils/interceptors.py`):
+
+- `grpc_server_handled_total{grpc_service, grpc_method, grpc_code}` — счётчик RPCs;
+- `grpc_server_handling_seconds{grpc_service, grpc_method}` — гистограмма latency.
+
+**worker** инкрементирует:
+
+- `outbox_events_processed_total` — успешно опубликованные события;
+- `outbox_events_failed_total` — события, вернувшие ошибку.
+
+Prometheus настраивается на scrape endpoint `http://backend-api-gateway:8000/metrics`.
+
+## 14. Health checks
+
+| Роль | Механизм | Команда |
+|---|---|---|
+| `api-gateway`, `notification-service` | HTTP GET | `GET /healthz` (Granian) |
+| gRPC-сервисы (auth, user, schedule, appointment, admin) | gRPC | `grpc.health.v1.Health/Check` (Python script) |
+| `worker` | asyncpg | `SELECT 1 FROM events.outbox LIMIT 1` |
+| `postgres` | pg_isready | `pg_isready -U mediqueue` |
+| `redis` | redis-cli | `redis-cli ping` |
+
+**backend-migrator** запускается как `restart: "no"`-контейнер до всех runtime-ролей.
+`backend-base` зависит от `backend-migrator: condition: service_completed_successfully`,
+что гарантирует наличие schema перед стартом сервисов.
