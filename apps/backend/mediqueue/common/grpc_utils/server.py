@@ -52,9 +52,9 @@ def enable_reflection(server: Server, service_names: list[str] | None = None) ->
 
 async def mark_serving(health_servicer: health.HealthServicer, service_name: str = "") -> None:
     """Перевести сервис в статус SERVING (для readiness check)."""
-    await health_servicer.set(service_name, health_pb2.HealthCheckResponse.SERVING)
+    health_servicer.set(service_name, health_pb2.HealthCheckResponse.SERVING)
 
 
 async def mark_not_serving(health_servicer: health.HealthServicer, service_name: str = "") -> None:
     """Перевести в NOT_SERVING (например, при graceful shutdown)."""
-    await health_servicer.set(service_name, health_pb2.HealthCheckResponse.NOT_SERVING)
+    health_servicer.set(service_name, health_pb2.HealthCheckResponse.NOT_SERVING)
