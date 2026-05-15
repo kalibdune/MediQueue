@@ -153,3 +153,11 @@ psql: ## Подключиться к PostgreSQL
 .PHONY: redis-cli
 redis-cli: ## Открыть redis-cli
 	$(COMPOSE) exec redis redis-cli
+
+.PHONY: grafana
+grafana: ## Открыть Grafana в браузере
+	open http://localhost:3000
+
+.PHONY: prometheus
+prometheus: ## Открыть Prometheus в браузере
+	open http://localhost:9090
