@@ -1,4 +1,4 @@
-"""gRPC interceptors: request_id propagation (server и client) + access-логи."""
+"""gRPC interceptors: request_id propagation (server и client) + access-логи + метрики."""
 
 from __future__ import annotations
 
@@ -128,3 +128,62 @@ class ClientRequestIdInterceptor(
         request: Any,
     ) -> Any:
         return await continuation(_inject_request_id(client_call_details), request)
+
+
+class PrometheusServerInterceptor(ServerInterceptor):
+    """Считает grpc_server_handled_total и grpc_server_handling_seconds.
+
+    Оборачивает фактический handler, поэтому метрики отражают время
+    выполнения RPC, а не только время поиска хендлера в реестре.
+    Поддерживает все четыре RPC-типа (unary/stream × unary/stream).
+    """
+
+    async def intercept_service(
+        self,
+        continuation: Callable[[grpc.HandlerCallDetails], Awaitable[grpc.RpcMethodHandler]],
+        handler_call_details: grpc.HandlerCallDetails,
+    ) -> grpc.RpcMethodHandler:
+        from mediqueue.common.metrics import GRPC_DURATION_SECONDS, GRPC_HANDLED_TOTAL
+
+        # "/mediqueue.auth.v1.AuthService/Register" → ("mediqueue.auth.v1.AuthService", "Register")
+        raw = handler_call_details.method
+        parts = raw.rsplit("/", 1)
+        grpc_service = parts[0].lstrip("/") if len(parts) == 2 else raw
+        grpc_method = parts[1] if len(parts) == 2 else raw
+
+        handler = await continuation(handler_call_details)
+        if handler is None:
+            return handler  # type: ignore[return-value]
+
+        def _wrap(fn: Any) -> Any:
+            async def _timed(request: Any, context: Any) -> Any:
+                code = "OK"
+                start = time.perf_counter()
+                try:
+                    return await fn(request, context)
+                except Exception:
+                    code = "INTERNAL"
+                    raise
+                finally:
+                    elapsed = time.perf_counter() - start
+                    GRPC_HANDLED_TOTAL.labels(
+                        grpc_service=grpc_service,
+                        grpc_method=grpc_method,
+                        grpc_code=code,
+                    ).inc()
+                    GRPC_DURATION_SECONDS.labels(
+                        grpc_service=grpc_service,
+                        grpc_method=grpc_method,
+                    ).observe(elapsed)
+
+            return _timed
+
+        if handler.unary_unary:
+            return handler._replace(unary_unary=_wrap(handler.unary_unary))
+        if handler.unary_stream:
+            return handler._replace(unary_stream=_wrap(handler.unary_stream))
+        if handler.stream_unary:
+            return handler._replace(stream_unary=_wrap(handler.stream_unary))
+        if handler.stream_stream:
+            return handler._replace(stream_stream=_wrap(handler.stream_stream))
+        return handler

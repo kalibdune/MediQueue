@@ -202,18 +202,20 @@ schedule на завтра + 3 слота по 30 минут.
 
 ---
 
-## Предстоит
-
-### Phase 11 — Observability
+### Phase 11 — Observability ✅
 **Цель:** метрики и трассировка для production.
 
-- Prometheus метрики (`prometheus-fastapi-instrumentator`):
-  - `http_requests_total{method, endpoint, status}` — api-gateway
-  - `grpc_server_handled_total{service, method, code}` — gRPC interceptor
-  - `outbox_events_processed_total`, `outbox_events_failed_total` — worker
-- `GET /metrics` — эндпоинт для Prometheus scrape (без `/api/` префикса)
-- structlog: убедиться что все ключи snake_case, добавить `trace_id` из
-  `X-Request-ID` в контекст каждого запроса (уже частично сделано в middleware)
+- `mediqueue/common/metrics.py` — глобальный реестр Prometheus-счётчиков
+- `prometheus-fastapi-instrumentator` → `GET /metrics` на api-gateway (без `/api/` префикса)
+  автоматически: `http_requests_total{handler, method, status_code}` + гистограмма latency
+- `PrometheusServerInterceptor` (grpc_utils/interceptors.py) — оборачивает фактический handler,
+  пишет `grpc_server_handled_total{grpc_service, grpc_method, grpc_code}` +
+  `grpc_server_handling_seconds` histogram; подключён в `build_grpc_server()`
+- `OUTBOX_PROCESSED_TOTAL` / `OUTBOX_FAILED_TOTAL` — инкрементируются в worker.py
+- structlog: `_add_request_id` → `_add_trace_id`, ключ `request_id` → `trace_id` в JSON-логах;
+  все остальные ключи snake_case (было уже корректно)
+
+## Предстоит
 
 ### Phase 12 — Docker Compose production-ready + документация
 **Цель:** запуск всего стека одной командой.

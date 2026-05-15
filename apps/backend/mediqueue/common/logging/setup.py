@@ -27,10 +27,10 @@ if TYPE_CHECKING:
     from mediqueue.config import Settings
 
 
-def _add_request_id(_: Any, __: str, event_dict: dict[str, Any]) -> dict[str, Any]:
+def _add_trace_id(_: Any, __: str, event_dict: dict[str, Any]) -> dict[str, Any]:
     rid = get_request_id()
     if rid is not None:
-        event_dict.setdefault("request_id", rid)
+        event_dict.setdefault("trace_id", rid)
     return event_dict
 
 
@@ -65,7 +65,7 @@ def configure_logging(settings: Settings) -> None:
     structlog.configure(
         processors=[
             merge_contextvars,
-            _add_request_id,
+            _add_trace_id,
             _add_app_context(settings),
             add_log_level,
             add_logger_name,

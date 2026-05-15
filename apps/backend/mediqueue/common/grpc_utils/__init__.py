@@ -3,6 +3,7 @@
 from mediqueue.common.grpc_utils.interceptors import (
     ClientRequestIdInterceptor,
     LoggingInterceptor,
+    PrometheusServerInterceptor,
     RequestIDInterceptor,
 )
 from mediqueue.common.grpc_utils.server import build_grpc_server, enable_reflection
@@ -10,6 +11,7 @@ from mediqueue.common.grpc_utils.server import build_grpc_server, enable_reflect
 __all__ = [
     "ClientRequestIdInterceptor",
     "LoggingInterceptor",
+    "PrometheusServerInterceptor",
     "RequestIDInterceptor",
     "build_grpc_server",
     "enable_reflection",

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from mediqueue.common.db import create_engine, create_session_factory, dispose_engine
 from mediqueue.common.lifecycle import ShutdownEvent, run_with_graceful_shutdown
 from mediqueue.common.logging import get_logger
+from mediqueue.common.metrics import OUTBOX_FAILED_TOTAL, OUTBOX_PROCESSED_TOTAL
 from mediqueue.common.redis import close_redis, create_redis
 from mediqueue.modules.appointments.infrastructure.repository import OutboxRepository
 
@@ -55,6 +56,7 @@ async def _process_batch(
                     await redis.publish(channel, message)
 
                 await outbox.mark_processed(session, event.id)
+                OUTBOX_PROCESSED_TOTAL.inc()
                 processed += 1
             except Exception as e:  # noqa: BLE001
                 log.warning(
@@ -64,6 +66,7 @@ async def _process_batch(
                     error=str(e),
                 )
                 await outbox.mark_failed(session, event.id, error=str(e))
+                OUTBOX_FAILED_TOTAL.inc()
 
         await session.commit()
     return processed

@@ -9,6 +9,7 @@ from grpc_reflection.v1alpha import reflection
 
 from mediqueue.common.grpc_utils.interceptors import (
     LoggingInterceptor,
+    PrometheusServerInterceptor,
     RequestIDInterceptor,
 )
 
@@ -27,6 +28,7 @@ def build_grpc_server(
         interceptors=[
             RequestIDInterceptor(),
             LoggingInterceptor(),
+            PrometheusServerInterceptor(),
         ]
     )
 

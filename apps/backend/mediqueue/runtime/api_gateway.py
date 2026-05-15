@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
+from prometheus_fastapi_instrumentator import Instrumentator
 from starlette.middleware.cors import CORSMiddleware
 
 from mediqueue.common.errors import register_exception_handlers
@@ -105,6 +106,12 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(schedule_router,     prefix="/api/schedule")
     app.include_router(appointments_router, prefix="/api/appointments")
     app.include_router(admin_router,        prefix="/api/admin")
+
+    # GET /metrics — Prometheus scrape endpoint (без /api/ префикса, как /healthz)
+    Instrumentator(
+        should_group_status_codes=False,
+        excluded_handlers=["/metrics", "/healthz", "/readyz"],
+    ).instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
 
     return app
 
