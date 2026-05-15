@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -160,7 +161,10 @@ class PrometheusServerInterceptor(ServerInterceptor):
                 code = "OK"
                 start = time.perf_counter()
                 try:
-                    return await fn(request, context)
+                    result = fn(request, context)
+                    if inspect.isawaitable(result):
+                        return await result
+                    return result
                 except Exception:
                     code = "INTERNAL"
                     raise
