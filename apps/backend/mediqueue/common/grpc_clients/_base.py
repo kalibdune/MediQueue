@@ -14,6 +14,7 @@ from mediqueue.common.errors import (
     NotFoundError,
     ValidationFailedError,
 )
+from mediqueue.common.grpc_utils import ClientRequestIdInterceptor
 from mediqueue.common.logging import get_logger
 
 log = get_logger("mediqueue.grpc_clients")
@@ -37,7 +38,10 @@ def remap_grpc_error(e: grpc.aio.AioRpcError) -> Exception:
 
 class GrpcClientBase:
     def __init__(self, url: str) -> None:
-        self._channel = grpc.aio.insecure_channel(url)
+        self._channel = grpc.aio.insecure_channel(
+            url,
+            interceptors=[ClientRequestIdInterceptor()],
+        )
 
     async def close(self) -> None:
         await self._channel.close()

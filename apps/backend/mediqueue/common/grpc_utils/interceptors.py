@@ -1,4 +1,4 @@
-"""gRPC server-side interceptors: request_id и логирование вызовов."""
+"""gRPC interceptors: request_id propagation (server и client) + access-логи."""
 
 from __future__ import annotations
 
@@ -6,9 +6,18 @@ import time
 from typing import TYPE_CHECKING, Any
 
 import grpc
-from grpc.aio import ServerInterceptor
+from grpc.aio import (
+    ClientCallDetails,
+    ServerInterceptor,
+    UnaryStreamClientInterceptor,
+    UnaryUnaryClientInterceptor,
+)
 
-from mediqueue.common.logging.context import bind_request_id, clear_request_id
+from mediqueue.common.logging.context import (
+    bind_request_id,
+    clear_request_id,
+    get_request_id,
+)
 from mediqueue.common.logging.setup import get_logger
 
 if TYPE_CHECKING:
@@ -71,10 +80,51 @@ def add_request_id_to_outgoing(
     metadata: list[tuple[str, Any]] | None = None,
 ) -> list[tuple[str, Any]]:
     """Добавить x-request-id из contextvar в исходящие gRPC metadata."""
-    from mediqueue.common.logging.context import get_request_id
-
     rid = get_request_id()
     md = list(metadata or [])
     if rid is not None and not any(k.lower() == REQUEST_ID_METADATA_KEY for k, _ in md):
         md.append((REQUEST_ID_METADATA_KEY, rid))
     return md
+
+
+def _inject_request_id(
+    client_call_details: ClientCallDetails,
+) -> ClientCallDetails:
+    """Вернуть копию ClientCallDetails с добавленным x-request-id из contextvar."""
+    rid = get_request_id()
+    if rid is None:
+        return client_call_details
+    md = list(client_call_details.metadata or [])
+    if any(k.lower() == REQUEST_ID_METADATA_KEY for k, _ in md):
+        return client_call_details
+    md.append((REQUEST_ID_METADATA_KEY, rid))
+    return ClientCallDetails(
+        method=client_call_details.method,
+        timeout=client_call_details.timeout,
+        metadata=md,
+        credentials=client_call_details.credentials,
+        wait_for_ready=client_call_details.wait_for_ready,
+    )
+
+
+class ClientRequestIdInterceptor(
+    UnaryUnaryClientInterceptor,
+    UnaryStreamClientInterceptor,
+):
+    """Прокидывает x-request-id из contextvar во все исходящие gRPC-вызовы."""
+
+    async def intercept_unary_unary(  # type: ignore[override]
+        self,
+        continuation: Callable[[ClientCallDetails, Any], Awaitable[Any]],
+        client_call_details: ClientCallDetails,
+        request: Any,
+    ) -> Any:
+        return await continuation(_inject_request_id(client_call_details), request)
+
+    async def intercept_unary_stream(  # type: ignore[override]
+        self,
+        continuation: Callable[[ClientCallDetails, Any], Awaitable[Any]],
+        client_call_details: ClientCallDetails,
+        request: Any,
+    ) -> Any:
+        return await continuation(_inject_request_id(client_call_details), request)

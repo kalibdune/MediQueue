@@ -81,20 +81,34 @@ Anti-double-booking: `SELECT FOR UPDATE` + partial UNIQUE index в одной PG
 `common/grpc_clients/admin.py` + REST-роутер `/api/admin/*`
 (`require_admin` на все маршруты).
 
+### Phase 7 — Envoy configuration ✅
+
+`infra/envoy/internal.yaml` — шесть listeners (50051–50056) для всех gRPC-ролей:
+HTTP/2, retry_policy на `cancelled,deadline-exceeded,internal,resource-exhausted,
+unavailable` с двумя попытками, timeout 10 сек на route, outlier detection
+`consecutive_5xx=5 / interval=10s / base_ejection_time=30s`, circuit breakers
+на auth_cluster (max_connections=1024, max_requests=4096).
+
+`infra/envoy/edge.yaml` — `/api/` → `api_gateway_cluster` (retry на 5xx + reset
++ connect-failure, per_try_timeout 10 сек), `/ws/` → `notification_ws_cluster`
+с `upgrade_configs: websocket` и `timeout: 0s`, `/` → `frontend_cluster`.
+CORS с явным списком методов/заголовков, health-чеки на `/healthz` всех
+кластеров, JSON access-логи с `%REQ(X-REQUEST-ID)%`. Добавлен
+`envoy.filters.http.compressor` (gzip, min_content_length=256, фильтр по
+content-type: json/html/css/svg).
+
+`x-request-id` propagation end-to-end:
+- Envoy edge генерирует UUID v4 (`UuidRequestIdConfig`)
+- `RequestIDMiddleware` в api-gateway подхватывает заголовок или генерирует
+  новый, кладёт в contextvar
+- `ClientRequestIdInterceptor` в gRPC-каналах api-gateway автоматически
+  добавляет `x-request-id` в metadata всех unary/streaming вызовов
+- `RequestIDInterceptor` server-side читает metadata и связывает контекст
+- structlog подставляет `request_id` во все записи
+
 ---
 
 ## Предстоит
-
-### Phase 7 — Envoy configuration
-**Цель:** финализировать маршрутизацию всех сервисов.
-
-- `infra/envoy/internal.yaml` — добавить listeners для user-service (:50052),
-  schedule-service (:50053), appointment-service (:50054),
-  admin-service (:50056); retries (2 попытки), timeouts (5 сек),
-  circuit breaker (consecutive_5xx=5)
-- `infra/envoy/edge.yaml` — добавить маршруты `/api/` → api-gateway,
-  `/ws/` → notification-service (upgrade WebSocket), gzip-фильтр
-- Проверить `x-request-id` propagation end-to-end
 
 ### Phase 8 — Integration tests
 **Цель:** покрыть критичные пути с реальными PG + Redis.
