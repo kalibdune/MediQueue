@@ -102,7 +102,7 @@ async def refresh(
     return _fmt_auth(resp)
 
 
-@router.post("/logout", status_code=204)
+@router.post("/logout", status_code=204, response_model=None)
 async def logout(
     body: LogoutRequest,
     client: Annotated[AuthClient, Depends(get_auth_client)],

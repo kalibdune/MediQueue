@@ -69,7 +69,7 @@ async def update_specialty(
     return {"id": s.id, "name": s.name, "description": s.description}
 
 
-@router.delete("/specialties/{specialty_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/specialties/{specialty_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 async def delete_specialty(
     specialty_id: str,
     _: Annotated[JWTPayload, Depends(require_admin)],
@@ -104,7 +104,7 @@ async def update_cabinet(
     }
 
 
-@router.delete("/cabinets/{cabinet_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/cabinets/{cabinet_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 async def delete_cabinet(
     cabinet_id: str,
     _: Annotated[JWTPayload, Depends(require_admin)],
@@ -140,7 +140,7 @@ async def update_medical_service(
     }
 
 
-@router.delete("/services/{service_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/services/{service_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 async def delete_medical_service(
     service_id: str,
     _: Annotated[JWTPayload, Depends(require_admin)],

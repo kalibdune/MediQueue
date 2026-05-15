@@ -182,15 +182,27 @@ schedule на завтра + 3 слота по 30 минут.
 
 ---
 
-## Предстоит
-
-### Phase 10 — API / Contract tests
+### Phase 10 — API / Contract tests ✅
 **Цель:** E2E через живой api-gateway + моки gRPC-сервисов.
 
-- `tests/api/test_auth_endpoints.py` — POST /api/auth/register, /login, /me
-- `tests/api/test_booking_flow.py` — полный сценарий через HTTP
-- `tests/contract/test_proto_contracts.py` — проверка совместимости proto-файлов
-  (grpc_reflection или прямая загрузка дескрипторов)
+- `tests/api/conftest.py` — FastAPI app + dependency_overrides для 5 gRPC-клиентов,
+  JWT-хелперы, httpx.AsyncClient + ASGITransport (без сети, без контейнеров)
+- `tests/api/test_auth_endpoints.py` (11 тестов) — POST /api/auth/register, /login,
+  /refresh, /logout, GET /me; 201/200/204/401/409 с корректным error-envelope
+- `tests/api/test_booking_flow.py` (11 тестов) — полный сценарий через HTTP:
+  specialties → doctors → slots → book → list → cancel; role-guards (patient/admin)
+- `tests/contract/test_proto_contracts.py` (19 тестов) — proto RPCs vs EXPECTED_RPCS,
+  generated stubs completeness, Python-клиенты публичный API, backward-compat поля
+- **Bugfixes (первый раз обнаружены тестами):**
+  - FastAPI 0.115.14 + `from __future__ import annotations` → `-> None` с 204
+    определяется как `NoneType` (truthy) → `response_model` → AssertionError.
+    Фикс: `response_model=None` на POST /logout + три DELETE в admin-роутере.
+  - `pydantic[email]` не был установлен (нужен для `EmailStr` в RegisterRequest).
+    Фикс: добавлен в основные зависимости.
+
+---
+
+## Предстоит
 
 ### Phase 11 — Observability
 **Цель:** метрики и трассировка для production.
