@@ -39,9 +39,7 @@ APPOINTMENT_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 # ---------- Pre-auth lookups ----------
 
 
-async def test_list_specialties_anonymous(
-    http: AsyncClient, user_client_mock: AsyncMock
-) -> None:
+async def test_list_specialties_anonymous(http: AsyncClient, user_client_mock: AsyncMock) -> None:
     from mediqueue.contracts.grpc_gen import user_pb2
 
     user_client_mock.list_specialties.return_value = user_pb2.ListSpecialtiesResponse(
@@ -53,9 +51,7 @@ async def test_list_specialties_anonymous(
     resp = await http.get("/api/users/specialties")
 
     assert resp.status_code == 200
-    assert resp.json() == [
-        {"id": SPECIALTY_ID, "name": "Терапевт", "description": "ОВП"}
-    ]
+    assert resp.json() == [{"id": SPECIALTY_ID, "name": "Терапевт", "description": "ОВП"}]
 
 
 async def test_list_doctors_filtered_by_specialty(
@@ -88,9 +84,7 @@ async def test_list_doctors_filtered_by_specialty(
     )
 
 
-async def test_list_available_slots(
-    http: AsyncClient, schedule_client_mock: AsyncMock
-) -> None:
+async def test_list_available_slots(http: AsyncClient, schedule_client_mock: AsyncMock) -> None:
     from mediqueue.contracts.grpc_gen import schedule_pb2
 
     schedule_client_mock.list_available_slots.return_value = (
@@ -99,8 +93,8 @@ async def test_list_available_slots(
                 schedule_pb2.TimeSlot(
                     id=SLOT_ID,
                     schedule_id="schedule-1",
-                    starts_at="2026-05-16T09:00:00Z",
-                    ends_at="2026-05-16T09:30:00Z",
+                    starts_at_ts=1778922000,
+                    ends_at_ts=1778923800,
                     is_reserved=False,
                 )
             ]
@@ -108,8 +102,7 @@ async def test_list_available_slots(
     )
 
     resp = await http.get(
-        f"/api/schedule/doctors/{DOCTOR_ID}/slots"
-        "?date_from=2026-05-16&date_to=2026-05-22"
+        f"/api/schedule/doctors/{DOCTOR_ID}/slots" "?date_from=2026-05-16&date_to=2026-05-22"
     )
 
     assert resp.status_code == 200
@@ -118,7 +111,7 @@ async def test_list_available_slots(
     assert slots[0]["id"] == SLOT_ID
     assert slots[0]["is_reserved"] is False
     schedule_client_mock.list_available_slots.assert_awaited_once_with(
-        doctor_id=DOCTOR_ID, date_from="2026-05-16", date_to="2026-05-22"
+        doctor_id=DOCTOR_ID, date_from_ts=1778889600, date_to_ts=1779494400
     )
 
 
@@ -134,8 +127,8 @@ def _appointment(status: str = "created") -> object:
         doctor_id=DOCTOR_ID,
         slot_id=SLOT_ID,
         service_id="",
-        starts_at="2026-05-16T09:00:00Z",
-        ends_at="2026-05-16T09:30:00Z",
+        starts_at_ts=1778922000,
+        ends_at_ts=1778923800,
         status=status,
         notes="первый визит",
         idempotency_key="idem-1",
@@ -169,9 +162,7 @@ def _doctor_profile() -> object:
     )
 
 
-async def test_book_appointment_requires_patient_role(
-    http: AsyncClient, admin_token: str
-) -> None:
+async def test_book_appointment_requires_patient_role(http: AsyncClient, admin_token: str) -> None:
     """Бронирование разрешено только пациентам — не админам/врачам."""
     resp = await http.post(
         "/api/appointments",
@@ -271,10 +262,8 @@ async def test_list_my_appointments(
     from mediqueue.contracts.grpc_gen import appointment_pb2
 
     user_client_mock.get_patient.return_value = _patient_profile()
-    appointment_client_mock.list_patient.return_value = (
-        appointment_pb2.AppointmentListResponse(
-            appointments=[_appointment(status="created")], total=1
-        )
+    appointment_client_mock.list_patient.return_value = appointment_pb2.AppointmentListResponse(
+        appointments=[_appointment(status="created")], total=1
     )
 
     resp = await http.get(
@@ -297,9 +286,7 @@ async def test_cancel_appointment_patient_reason(
     appointment_client_mock: AsyncMock,
 ) -> None:
     """Reason должен резолвиться из роли вызывающего: patient → 'patient'."""
-    appointment_client_mock.cancel.return_value = _appointment(
-        status="cancelled_by_patient"
-    )
+    appointment_client_mock.cancel.return_value = _appointment(status="cancelled_by_patient")
 
     resp = await http.post(
         f"/api/appointments/{APPOINTMENT_ID}/cancel",
@@ -319,9 +306,7 @@ async def test_cancel_appointment_admin_reason(
     appointment_client_mock: AsyncMock,
 ) -> None:
     """Не пациент → reason = 'clinic'."""
-    appointment_client_mock.cancel.return_value = _appointment(
-        status="cancelled_by_clinic"
-    )
+    appointment_client_mock.cancel.return_value = _appointment(status="cancelled_by_clinic")
 
     resp = await http.post(
         f"/api/appointments/{APPOINTMENT_ID}/cancel",
@@ -341,9 +326,7 @@ async def test_admin_endpoint_forbids_patient(
     http: AsyncClient, patient_token: str, admin_client_mock: AsyncMock
 ) -> None:
     """PATCH /api/admin/specialties требует роль admin."""
-    admin_client_mock.update_specialty.side_effect = AuthorizationError(
-        "should not be reached"
-    )
+    admin_client_mock.update_specialty.side_effect = AuthorizationError("should not be reached")
 
     resp = await http.patch(
         f"/api/admin/specialties/{SPECIALTY_ID}",

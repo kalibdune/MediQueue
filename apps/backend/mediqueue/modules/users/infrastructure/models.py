@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import TYPE_CHECKING
 
 from sqlalchemy import Date, DateTime, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import UUID
@@ -12,9 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from mediqueue.common.db import Base
-
-if TYPE_CHECKING:
-    pass
+from mediqueue.modules.auth.infrastructure.models import AuthUser
 
 
 class Specialty(Base):
@@ -75,3 +72,11 @@ class Doctor(Base):
     )
 
     specialty: Mapped[Specialty] = relationship("Specialty", back_populates="doctors")
+    # FK Doctor.user_id → auth.auth_users.id. Связь нужна, чтобы выдавать
+    # first_name/last_name врача через JOIN, не дублируя их в users.doctors.
+    auth_user: Mapped[AuthUser] = relationship(
+        "AuthUser",
+        primaryjoin="Doctor.user_id == foreign(AuthUser.id)",
+        viewonly=True,
+        lazy="select",
+    )

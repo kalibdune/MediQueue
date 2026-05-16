@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy.exc import IntegrityError
 
+from mediqueue.common.enums import Currency
 from mediqueue.common.errors import ConflictError, NotFoundError, ValidationFailedError
 from mediqueue.modules.admin.infrastructure.repository import (
     AdminCabinetRepository,
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
 
 
 ALLOWED_ROLES = frozenset({"patient", "doctor", "admin"})
+ALLOWED_CURRENCIES = frozenset(c.value for c in Currency)
 
 
 # ---------- DTOs ----------
@@ -51,6 +53,7 @@ class MedicalServiceDTO:
     name: str
     duration_minutes: int
     price_cents: int
+    currency: str
     description: str
 
 
@@ -58,7 +61,8 @@ class MedicalServiceDTO:
 class AuthUserDTO:
     id: str
     email: str
-    full_name: str
+    first_name: str
+    last_name: str
     role: str
     is_active: bool
     created_at: str
@@ -96,6 +100,7 @@ def _service_to_dto(s: MedicalService) -> MedicalServiceDTO:
         name=s.name,
         duration_minutes=s.duration_minutes,
         price_cents=s.price_cents,
+        currency=s.currency,
         description=s.description or "",
     )
 
@@ -104,7 +109,8 @@ def _user_to_dto(u: AuthUser) -> AuthUserDTO:
     return AuthUserDTO(
         id=str(u.id),
         email=u.email,
-        full_name=u.full_name,
+        first_name=u.first_name,
+        last_name=u.last_name,
         role=u.role,
         is_active=u.is_active,
         created_at=u.created_at.isoformat(),
@@ -145,9 +151,7 @@ class UpdateSpecialtyUseCase:
             if "name" in values and values["name"] != current.name:
                 clash = await self._repo.get_by_name(session, values["name"])
                 if clash is not None:
-                    raise ConflictError(
-                        f"Specialty '{values['name']}' already exists"
-                    )
+                    raise ConflictError(f"Specialty '{values['name']}' already exists")
             updated = await self._repo.update_fields(session, sid, values)
             await session.commit()
             assert updated is not None  # noqa: S101 - guarded by get_by_id above
@@ -216,9 +220,7 @@ class UpdateCabinetUseCase:
             if "number" in values and values["number"] != current.number:
                 clash = await self._repo.get_by_number(session, values["number"])
                 if clash is not None:
-                    raise ConflictError(
-                        f"Cabinet '{values['number']}' already exists"
-                    )
+                    raise ConflictError(f"Cabinet '{values['number']}' already exists")
             updated = await self._repo.update_fields(session, cid, values)
             await session.commit()
             assert updated is not None  # noqa: S101
@@ -256,6 +258,7 @@ class UpdateMedicalServiceUseCase:
         name: str | None = None,
         duration_minutes: int | None = None,
         price_cents: int | None = None,
+        currency: str | None = None,
         description: str | None = None,
         clear_description: bool = False,
     ) -> MedicalServiceDTO:
@@ -273,6 +276,12 @@ class UpdateMedicalServiceUseCase:
             if price_cents < 0:
                 raise ValidationFailedError("Price cannot be negative")
             values["price_cents"] = price_cents
+        if currency:
+            if currency not in ALLOWED_CURRENCIES:
+                raise ValidationFailedError(
+                    f"Unknown currency '{currency}'. Allowed: {sorted(ALLOWED_CURRENCIES)}"
+                )
+            values["currency"] = currency
         if clear_description:
             values["description"] = None
         elif description:
@@ -285,9 +294,7 @@ class UpdateMedicalServiceUseCase:
             if "name" in values and values["name"] != current.name:
                 clash = await self._repo.get_by_name(session, values["name"])
                 if clash is not None:
-                    raise ConflictError(
-                        f"Medical service '{values['name']}' already exists"
-                    )
+                    raise ConflictError(f"Medical service '{values['name']}' already exists")
             updated = await self._repo.update_fields(session, sid, values)
             await session.commit()
             assert updated is not None  # noqa: S101

@@ -45,7 +45,8 @@ def _auth_response() -> object:
         user=auth_pb2.User(
             id="11111111-1111-1111-1111-111111111111",
             email="patient@example.com",
-            full_name="Иван Иванов",
+            first_name="Иван",
+            last_name="Иванов",
             role="patient",
             is_active=True,
         ),
@@ -63,7 +64,8 @@ async def test_register_success(http: AsyncClient, auth_client_mock: AsyncMock) 
         json={
             "email": "patient@example.com",
             "password": "Patient12345!",
-            "full_name": "Иван Иванов",
+            "first_name": "Иван",
+            "last_name": "Иванов",
             "role": "patient",
         },
     )
@@ -85,7 +87,7 @@ async def test_register_success(http: AsyncClient, auth_client_mock: AsyncMock) 
 async def test_register_invalid_email_422(http: AsyncClient) -> None:
     resp = await http.post(
         "/api/auth/register",
-        json={"email": "not-an-email", "password": "x", "full_name": "X"},
+        json={"email": "not-an-email", "password": "x", "first_name": "X", "last_name": "X"},
     )
     assert resp.status_code == 422
     assert resp.json()["error"]["code"] == "validation_failed"
@@ -101,7 +103,8 @@ async def test_register_conflict_email_taken(
         json={
             "email": "dup@example.com",
             "password": "Patient12345!",
-            "full_name": "Дубликат",
+            "first_name": "Дубликат",
+            "last_name": "Тест",
         },
     )
 
@@ -146,31 +149,22 @@ async def test_login_invalid_credentials_401(
 # ---------- POST /api/auth/refresh ----------
 
 
-async def test_refresh_tokens_success(
-    http: AsyncClient, auth_client_mock: AsyncMock
-) -> None:
+async def test_refresh_tokens_success(http: AsyncClient, auth_client_mock: AsyncMock) -> None:
     auth_client_mock.refresh_tokens.return_value = _auth_response()
 
-    resp = await http.post(
-        "/api/auth/refresh", json={"refresh_token": "some-refresh-token"}
-    )
+    resp = await http.post("/api/auth/refresh", json={"refresh_token": "some-refresh-token"})
 
     assert resp.status_code == 200
     auth_client_mock.refresh_tokens.assert_awaited_once()
     assert (
-        auth_client_mock.refresh_tokens.await_args.kwargs["refresh_token"]
-        == "some-refresh-token"
+        auth_client_mock.refresh_tokens.await_args.kwargs["refresh_token"] == "some-refresh-token"
     )
 
 
-async def test_refresh_tokens_revoked_401(
-    http: AsyncClient, auth_client_mock: AsyncMock
-) -> None:
+async def test_refresh_tokens_revoked_401(http: AsyncClient, auth_client_mock: AsyncMock) -> None:
     auth_client_mock.refresh_tokens.side_effect = AuthenticationError("Token revoked")
 
-    resp = await http.post(
-        "/api/auth/refresh", json={"refresh_token": "stale-token"}
-    )
+    resp = await http.post("/api/auth/refresh", json={"refresh_token": "stale-token"})
 
     assert resp.status_code == 401
 
@@ -195,9 +189,7 @@ async def test_logout_success(
     )
 
     assert resp.status_code == 204
-    auth_client_mock.logout.assert_awaited_once_with(
-        refresh_token="refresh-token-value"
-    )
+    auth_client_mock.logout.assert_awaited_once_with(refresh_token="refresh-token-value")
 
 
 # ---------- GET /api/auth/me ----------
@@ -210,9 +202,7 @@ async def test_me_requires_jwt(http: AsyncClient) -> None:
 
 
 async def test_me_with_invalid_token_401(http: AsyncClient) -> None:
-    resp = await http.get(
-        "/api/auth/me", headers={"Authorization": "Bearer not-a-jwt"}
-    )
+    resp = await http.get("/api/auth/me", headers={"Authorization": "Bearer not-a-jwt"})
     assert resp.status_code == 401
 
 
@@ -224,23 +214,20 @@ async def test_me_success(
     auth_client_mock.get_me.return_value = auth_pb2.User(
         id="11111111-1111-1111-1111-111111111111",
         email="patient@example.com",
-        full_name="Иван Иванов",
+        first_name="Иван",
+        last_name="Иванов",
         role="patient",
         is_active=True,
     )
 
-    resp = await http.get(
-        "/api/auth/me", headers={"Authorization": f"Bearer {patient_token}"}
-    )
+    resp = await http.get("/api/auth/me", headers={"Authorization": f"Bearer {patient_token}"})
 
     assert resp.status_code == 200
     body = resp.json()
     assert body["email"] == "patient@example.com"
     assert body["role"] == "patient"
     # user_id из JWT передаётся в gRPC.
-    auth_client_mock.get_me.assert_awaited_once_with(
-        user_id="11111111-1111-1111-1111-111111111111"
-    )
+    auth_client_mock.get_me.assert_awaited_once_with(user_id="11111111-1111-1111-1111-111111111111")
 
 
 async def test_me_user_deleted_returns_404(
@@ -248,9 +235,7 @@ async def test_me_user_deleted_returns_404(
 ) -> None:
     auth_client_mock.get_me.side_effect = NotFoundError("User not found")
 
-    resp = await http.get(
-        "/api/auth/me", headers={"Authorization": f"Bearer {patient_token}"}
-    )
+    resp = await http.get("/api/auth/me", headers={"Authorization": f"Bearer {patient_token}"})
 
     assert resp.status_code == 404
     assert resp.json()["error"]["code"] == "not_found"

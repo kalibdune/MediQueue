@@ -57,9 +57,7 @@ def _encode(
     return token, jti, exp
 
 
-def encode_access_token(
-    *, settings: Settings, user_id: str, role: str
-) -> tuple[str, str, int]:
+def encode_access_token(*, settings: Settings, user_id: str, role: str) -> tuple[str, str, int]:
     return _encode(
         settings=settings,
         user_id=user_id,
@@ -69,9 +67,7 @@ def encode_access_token(
     )
 
 
-def encode_refresh_token(
-    *, settings: Settings, user_id: str, role: str
-) -> tuple[str, str, int]:
+def encode_refresh_token(*, settings: Settings, user_id: str, role: str) -> tuple[str, str, int]:
     return _encode(
         settings=settings,
         user_id=user_id,
@@ -81,7 +77,9 @@ def encode_refresh_token(
     )
 
 
-def decode_jwt(token: str, *, settings: Settings, expected_type: TokenType | None = None) -> JWTPayload:
+def decode_jwt(
+    token: str, *, settings: Settings, expected_type: TokenType | None = None
+) -> JWTPayload:
     """Декодировать и проверить подпись и срок действия.
 
     Если expected_type задан — проверяет, что type совпадает.

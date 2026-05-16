@@ -42,6 +42,8 @@ class PatientDTO:
 class DoctorDTO:
     id: str
     user_id: str
+    first_name: str  # из связанного auth.auth_users
+    last_name: str
     specialty_id: str
     specialty_name: str
     bio: str
@@ -79,6 +81,8 @@ def _doctor_to_dto(d: Doctor) -> DoctorDTO:
     return DoctorDTO(
         id=str(d.id),
         user_id=str(d.user_id),
+        first_name=d.auth_user.first_name if d.auth_user else "",
+        last_name=d.auth_user.last_name if d.auth_user else "",
         specialty_id=str(d.specialty_id),
         specialty_name=d.specialty.name if d.specialty else "",
         bio=d.bio or "",
@@ -101,9 +105,7 @@ class CreateSpecialtyUseCase:
             existing = await self._repo.get_by_name(session, name)
             if existing is not None:
                 raise ConflictError(f"Specialty '{name}' already exists")
-            specialty = await self._repo.create(
-                session, name=name, description=description or None
-            )
+            specialty = await self._repo.create(session, name=name, description=description or None)
             await session.commit()
             return _specialty_to_dto(specialty)
 

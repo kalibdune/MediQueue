@@ -29,7 +29,8 @@ async def _create_admin(settings: Settings) -> None:
     log.info(
         "create_admin_start",
         email=settings.initial_admin_email,
-        full_name=settings.initial_admin_full_name,
+        first_name=settings.initial_admin_first_name,
+        last_name=settings.initial_admin_last_name,
     )
 
     engine = create_engine(settings)
@@ -59,7 +60,8 @@ async def _create_admin(settings: Settings) -> None:
                 email=settings.initial_admin_email,
                 password_hash=hash_password(settings.initial_admin_password),
                 role="admin",
-                full_name=settings.initial_admin_full_name,
+                first_name=settings.initial_admin_first_name,
+                last_name=settings.initial_admin_last_name,
             )
             await session.commit()
             log.info(

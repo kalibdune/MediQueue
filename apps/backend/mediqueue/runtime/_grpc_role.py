@@ -11,6 +11,7 @@ from mediqueue.common.grpc_utils import build_grpc_server, enable_reflection
 from mediqueue.common.grpc_utils.server import mark_not_serving, mark_serving
 from mediqueue.common.lifecycle import ShutdownEvent, run_with_graceful_shutdown
 from mediqueue.common.logging import get_logger
+from mediqueue.common.metrics import start_metrics_server
 from mediqueue.common.redis import close_redis, create_redis
 
 if TYPE_CHECKING:
@@ -47,6 +48,10 @@ def run_grpc_role(
         engine: AsyncEngine = create_engine(settings)
         session_factory = create_session_factory(engine)
         redis_client = create_redis(settings)
+
+        # HTTP-эндпоинт /metrics на отдельном порту — для Prometheus scrape'а
+        # gRPC-метрик (grpc_server_handled_total и т.д.).
+        start_metrics_server(settings.metrics_port)
 
         server, health_servicer = build_grpc_server(port=settings.grpc_port)
         service_names = await register_services(server, settings, session_factory)

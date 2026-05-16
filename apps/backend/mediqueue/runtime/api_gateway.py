@@ -101,11 +101,11 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(build_health_router(engine=engine, redis_client=redis_client))
 
     # Domain routers
-    app.include_router(auth_router,         prefix="/api/auth")
-    app.include_router(users_router,        prefix="/api/users")
-    app.include_router(schedule_router,     prefix="/api/schedule")
+    app.include_router(auth_router, prefix="/api/auth")
+    app.include_router(users_router, prefix="/api/users")
+    app.include_router(schedule_router, prefix="/api/schedule")
     app.include_router(appointments_router, prefix="/api/appointments")
-    app.include_router(admin_router,        prefix="/api/admin")
+    app.include_router(admin_router, prefix="/api/admin")
 
     # GET /metrics — Prometheus scrape endpoint (без /api/ префикса, как /healthz)
     Instrumentator(

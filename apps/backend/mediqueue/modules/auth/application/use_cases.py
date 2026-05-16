@@ -40,7 +40,8 @@ ALLOWED_ROLES = frozenset({"patient", "doctor", "admin"})
 class UserDTO:
     id: str
     email: str
-    full_name: str
+    first_name: str
+    last_name: str
     role: str
     is_active: bool
 
@@ -74,7 +75,8 @@ def _to_user_dto(user: AuthUser) -> UserDTO:
     return UserDTO(
         id=str(user.id),
         email=user.email,
-        full_name=user.full_name,
+        first_name=user.first_name,
+        last_name=user.last_name,
         role=user.role,
         is_active=user.is_active,
     )
@@ -125,7 +127,8 @@ class RegisterUseCase:
         *,
         email: str,
         password: str,
-        full_name: str,
+        first_name: str,
+        last_name: str,
         role: str = "patient",
     ) -> AuthResultDTO:
         if role not in ALLOWED_ROLES:
@@ -141,7 +144,8 @@ class RegisterUseCase:
                 email=email,
                 password_hash=hash_password(password),
                 role=role,
-                full_name=full_name,
+                first_name=first_name,
+                last_name=last_name,
             )
             tokens = await _issue_token_pair(
                 session,
@@ -209,9 +213,7 @@ class RefreshTokensUseCase:
         user_agent: str | None = None,
         ip: str | None = None,
     ) -> AuthResultDTO:
-        payload = decode_jwt(
-            refresh_token, settings=self._settings, expected_type="refresh"
-        )
+        payload = decode_jwt(refresh_token, settings=self._settings, expected_type="refresh")
         token_hash = _hash_refresh(refresh_token)
 
         async with self._session_factory() as session:
@@ -259,9 +261,7 @@ class ValidateTokenUseCase:
         self._settings = settings
 
     def execute(self, *, access_token: str) -> TokenInfoDTO:
-        payload = decode_jwt(
-            access_token, settings=self._settings, expected_type="access"
-        )
+        payload = decode_jwt(access_token, settings=self._settings, expected_type="access")
         return TokenInfoDTO(user_id=payload.sub, role=payload.role, exp=payload.exp)
 
 

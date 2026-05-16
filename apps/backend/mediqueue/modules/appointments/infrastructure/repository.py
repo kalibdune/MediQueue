@@ -28,14 +28,10 @@ class AppointmentRepository:
     async def get_by_id(
         self, session: AsyncSession, appointment_id: uuid.UUID
     ) -> Appointment | None:
-        result = await session.execute(
-            select(Appointment).where(Appointment.id == appointment_id)
-        )
+        result = await session.execute(select(Appointment).where(Appointment.id == appointment_id))
         return result.scalar_one_or_none()
 
-    async def get_by_idempotency_key(
-        self, session: AsyncSession, key: str
-    ) -> Appointment | None:
+    async def get_by_idempotency_key(self, session: AsyncSession, key: str) -> Appointment | None:
         result = await session.execute(
             select(Appointment).where(Appointment.idempotency_key == key)
         )
@@ -46,28 +42,18 @@ class AppointmentRepository:
     ) -> TimeSlot | None:
         """SELECT ... FOR UPDATE на time_slot — первый барьер от двойного бронирования."""
         result = await session.execute(
-            select(TimeSlot)
-            .where(TimeSlot.id == slot_id)
-            .with_for_update()
+            select(TimeSlot).where(TimeSlot.id == slot_id).with_for_update()
         )
         return result.scalar_one_or_none()
 
-    async def mark_slot_reserved(
-        self, session: AsyncSession, slot_id: uuid.UUID
-    ) -> None:
+    async def mark_slot_reserved(self, session: AsyncSession, slot_id: uuid.UUID) -> None:
         await session.execute(
-            update(TimeSlot)
-            .where(TimeSlot.id == slot_id)
-            .values(is_reserved=True)
+            update(TimeSlot).where(TimeSlot.id == slot_id).values(is_reserved=True)
         )
 
-    async def mark_slot_free(
-        self, session: AsyncSession, slot_id: uuid.UUID
-    ) -> None:
+    async def mark_slot_free(self, session: AsyncSession, slot_id: uuid.UUID) -> None:
         await session.execute(
-            update(TimeSlot)
-            .where(TimeSlot.id == slot_id)
-            .values(is_reserved=False)
+            update(TimeSlot).where(TimeSlot.id == slot_id).values(is_reserved=False)
         )
 
     async def create(
@@ -106,9 +92,7 @@ class AppointmentRepository:
         status: str,
     ) -> Appointment | None:
         await session.execute(
-            update(Appointment)
-            .where(Appointment.id == appointment_id)
-            .values(status=status)
+            update(Appointment).where(Appointment.id == appointment_id).values(status=status)
         )
         await session.flush()
         return await self.get_by_id(session, appointment_id)
@@ -123,8 +107,10 @@ class AppointmentRepository:
         offset: int = 0,
     ) -> tuple[list[Appointment], int]:
         base = select(Appointment).where(Appointment.patient_id == patient_id)
-        count_q = select(func.count()).select_from(Appointment).where(
-            Appointment.patient_id == patient_id
+        count_q = (
+            select(func.count())
+            .select_from(Appointment)
+            .where(Appointment.patient_id == patient_id)
         )
         if status:
             base = base.where(Appointment.status == status)
@@ -151,8 +137,8 @@ class AppointmentRepository:
         from sqlalchemy.dialects.postgresql import DATE
 
         base = select(Appointment).where(Appointment.doctor_id == doctor_id)
-        count_q = select(func.count()).select_from(Appointment).where(
-            Appointment.doctor_id == doctor_id
+        count_q = (
+            select(func.count()).select_from(Appointment).where(Appointment.doctor_id == doctor_id)
         )
         if date_from:
             base = base.where(cast(Appointment.starts_at, DATE) >= date_from)
@@ -174,9 +160,7 @@ class AppointmentRepository:
         self, session: AsyncSession, patient_id: uuid.UUID
     ) -> uuid.UUID | None:
         """Вернуть auth.auth_users.id по users.patients.id."""
-        result = await session.execute(
-            select(Patient.user_id).where(Patient.id == patient_id)
-        )
+        result = await session.execute(select(Patient.user_id).where(Patient.id == patient_id))
         return result.scalar_one_or_none()
 
 
@@ -213,19 +197,16 @@ class OutboxRepository:
         )
         return list(result.scalars().all())
 
-    async def mark_processed(
-        self, session: AsyncSession, event_id: uuid.UUID
-    ) -> None:
+    async def mark_processed(self, session: AsyncSession, event_id: uuid.UUID) -> None:
         from datetime import timezone
+
         await session.execute(
             update(OutboxEvent)
             .where(OutboxEvent.id == event_id)
             .values(processed_at=datetime.now(timezone.utc))
         )
 
-    async def mark_failed(
-        self, session: AsyncSession, event_id: uuid.UUID, *, error: str
-    ) -> None:
+    async def mark_failed(self, session: AsyncSession, event_id: uuid.UUID, *, error: str) -> None:
         await session.execute(
             update(OutboxEvent)
             .where(OutboxEvent.id == event_id)

@@ -27,18 +27,12 @@ class SpecialtyRepository:
         await session.refresh(specialty)
         return specialty
 
-    async def get_by_id(
-        self, session: AsyncSession, specialty_id: uuid.UUID
-    ) -> Specialty | None:
-        result = await session.execute(
-            select(Specialty).where(Specialty.id == specialty_id)
-        )
+    async def get_by_id(self, session: AsyncSession, specialty_id: uuid.UUID) -> Specialty | None:
+        result = await session.execute(select(Specialty).where(Specialty.id == specialty_id))
         return result.scalar_one_or_none()
 
     async def get_by_name(self, session: AsyncSession, name: str) -> Specialty | None:
-        result = await session.execute(
-            select(Specialty).where(Specialty.name == name)
-        )
+        result = await session.execute(select(Specialty).where(Specialty.name == name))
         return result.scalar_one_or_none()
 
     async def list_all(self, session: AsyncSession) -> list[Specialty]:
@@ -64,12 +58,8 @@ class PatientRepository:
         await session.refresh(patient)
         return patient
 
-    async def get_by_user_id(
-        self, session: AsyncSession, user_id: uuid.UUID
-    ) -> Patient | None:
-        result = await session.execute(
-            select(Patient).where(Patient.user_id == user_id)
-        )
+    async def get_by_user_id(self, session: AsyncSession, user_id: uuid.UUID) -> Patient | None:
+        result = await session.execute(select(Patient).where(Patient.user_id == user_id))
         return result.scalar_one_or_none()
 
     async def update(
@@ -91,9 +81,7 @@ class PatientRepository:
         if not values:
             return await self.get_by_user_id(session, user_id)
 
-        await session.execute(
-            update(Patient).where(Patient.user_id == user_id).values(**values)
-        )
+        await session.execute(update(Patient).where(Patient.user_id == user_id).values(**values))
         await session.flush()
         return await self.get_by_user_id(session, user_id)
 
@@ -110,17 +98,15 @@ class DoctorRepository:
         doctor = Doctor(user_id=user_id, specialty_id=specialty_id, bio=bio)
         session.add(doctor)
         await session.flush()
-        await session.refresh(doctor, ["specialty"])
+        await session.refresh(doctor, ["specialty", "auth_user"])
         return doctor
 
-    async def get_by_user_id(
-        self, session: AsyncSession, user_id: uuid.UUID
-    ) -> Doctor | None:
+    async def get_by_user_id(self, session: AsyncSession, user_id: uuid.UUID) -> Doctor | None:
         from sqlalchemy.orm import selectinload
 
         result = await session.execute(
             select(Doctor)
-            .options(selectinload(Doctor.specialty))
+            .options(selectinload(Doctor.specialty), selectinload(Doctor.auth_user))
             .where(Doctor.user_id == user_id)
         )
         return result.scalar_one_or_none()
@@ -135,7 +121,9 @@ class DoctorRepository:
     ) -> tuple[list[Doctor], int]:
         from sqlalchemy.orm import selectinload
 
-        base = select(Doctor).options(selectinload(Doctor.specialty))
+        base = select(Doctor).options(
+            selectinload(Doctor.specialty), selectinload(Doctor.auth_user)
+        )
         count_q = select(func.count()).select_from(Doctor)
         if specialty_id is not None:
             base = base.where(Doctor.specialty_id == specialty_id)
@@ -144,7 +132,5 @@ class DoctorRepository:
         total_res = await session.execute(count_q)
         total = total_res.scalar_one()
 
-        rows = await session.execute(
-            base.order_by(Doctor.created_at).limit(limit).offset(offset)
-        )
+        rows = await session.execute(base.order_by(Doctor.created_at).limit(limit).offset(offset))
         return list(rows.scalars().all()), total

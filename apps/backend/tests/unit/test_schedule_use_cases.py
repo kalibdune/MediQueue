@@ -208,11 +208,15 @@ class TestCreateScheduleUseCase:
             create=AsyncMock(return_value=sch),
         )
 
+        _wd_ts = int(datetime(2026, 1, 10, 0, 0, tzinfo=_TZ).timestamp())
+        _sa_ts = int(datetime(2026, 1, 10, 9, 0, tzinfo=_TZ).timestamp())
+        _ea_ts = int(datetime(2026, 1, 10, 13, 0, tzinfo=_TZ).timestamp())
+
         dto = await uc.execute(
             doctor_id=str(sch.doctor_id),
-            work_date="2026-01-10",
-            starts_at="2026-01-10T09:00:00",
-            ends_at="2026-01-10T13:00:00",
+            work_date_ts=_wd_ts,
+            starts_at_ts=_sa_ts,
+            ends_at_ts=_ea_ts,
         )
 
         assert dto.doctor_id == str(sch.doctor_id)
@@ -222,13 +226,16 @@ class TestCreateScheduleUseCase:
     async def test_rejects_inverted_time_range(self, session_factory) -> None:
         uc = CreateScheduleUseCase(session_factory)
         uc._repo = MagicMock(get_by_doctor_date=AsyncMock())
+        _wd_ts = int(datetime(2026, 1, 10, 0, 0, tzinfo=_TZ).timestamp())
+        _sa_ts = int(datetime(2026, 1, 10, 9, 0, tzinfo=_TZ).timestamp())
+        _ea_ts = int(datetime(2026, 1, 10, 13, 0, tzinfo=_TZ).timestamp())
 
         with pytest.raises(ValidationFailedError):
             await uc.execute(
                 doctor_id=str(uuid.uuid4()),
-                work_date="2026-01-10",
-                starts_at="2026-01-10T13:00:00",
-                ends_at="2026-01-10T09:00:00",
+                work_date_ts=_wd_ts,
+                starts_at_ts=_ea_ts,
+                ends_at_ts=_sa_ts,
             )
 
     @pytest.mark.asyncio
@@ -239,13 +246,16 @@ class TestCreateScheduleUseCase:
             get_by_doctor_date=AsyncMock(return_value=sch),
             create=AsyncMock(),
         )
+        _wd_ts = int(datetime(2026, 1, 10, 0, 0, tzinfo=_TZ).timestamp())
+        _sa_ts = int(datetime(2026, 1, 10, 9, 0, tzinfo=_TZ).timestamp())
+        _ea_ts = int(datetime(2026, 1, 10, 13, 0, tzinfo=_TZ).timestamp())
 
         with pytest.raises(ConflictError):
             await uc.execute(
                 doctor_id=str(sch.doctor_id),
-                work_date="2026-01-10",
-                starts_at="2026-01-10T09:00:00",
-                ends_at="2026-01-10T13:00:00",
+                work_date_ts=_wd_ts,
+                starts_at_ts=_sa_ts,
+                ends_at_ts=_ea_ts,
             )
 
 
@@ -257,7 +267,8 @@ class TestGetScheduleUseCase:
         uc._schedules = MagicMock(get_by_doctor_date=AsyncMock(return_value=sch))
         uc._slots = MagicMock(count_for_schedule=AsyncMock(return_value=5))
 
-        dto = await uc.execute(doctor_id=str(sch.doctor_id), work_date="2026-01-10")
+        _wd_ts = int(datetime(2026, 1, 10, 0, 0, tzinfo=_TZ).timestamp())
+        dto = await uc.execute(doctor_id=str(sch.doctor_id), work_date_ts=_wd_ts)
 
         assert dto.slot_count == 5
 
@@ -266,9 +277,10 @@ class TestGetScheduleUseCase:
         uc = GetScheduleUseCase(session_factory)
         uc._schedules = MagicMock(get_by_doctor_date=AsyncMock(return_value=None))
         uc._slots = MagicMock()
+        _wd_ts = int(datetime(2026, 1, 10, 0, 0, tzinfo=_TZ).timestamp())
 
         with pytest.raises(NotFoundError):
-            await uc.execute(doctor_id=str(uuid.uuid4()), work_date="2026-01-10")
+            await uc.execute(doctor_id=str(uuid.uuid4()), work_date_ts=_wd_ts)
 
 
 class TestListSchedulesUseCase:
@@ -276,9 +288,7 @@ class TestListSchedulesUseCase:
     async def test_returns_schedule_list(self, session_factory) -> None:
         schedules = [_schedule(), _schedule()]
         uc = ListSchedulesUseCase(session_factory)
-        uc._schedules = MagicMock(
-            list_schedules=AsyncMock(return_value=(schedules, 2))
-        )
+        uc._schedules = MagicMock(list_schedules=AsyncMock(return_value=(schedules, 2)))
         uc._slots = MagicMock(count_for_schedule=AsyncMock(return_value=0))
 
         result = await uc.execute()
@@ -303,9 +313,7 @@ class TestListSchedulesUseCase:
 
 class TestGenerateSlotsUseCase:
     @pytest.mark.asyncio
-    async def test_generates_correct_number_of_slots(
-        self, session_factory, session
-    ) -> None:
+    async def test_generates_correct_number_of_slots(self, session_factory, session) -> None:
         sch = _schedule(
             starts=datetime(2026, 1, 10, 9, 0, tzinfo=_TZ),
             ends=datetime(2026, 1, 10, 11, 0, tzinfo=_TZ),
@@ -419,10 +427,12 @@ class TestListAvailableSlotsUseCase:
         uc = ListAvailableSlotsUseCase(session_factory)
         uc._repo = MagicMock(list_available=AsyncMock(return_value=slots))
 
+        _df_ts = int(datetime(2026, 1, 10, 0, 0, tzinfo=_TZ).timestamp())
+        _dt_ts = int(datetime(2026, 1, 17, 0, 0, tzinfo=_TZ).timestamp())
         result = await uc.execute(
             doctor_id=str(uuid.uuid4()),
-            date_from="2026-01-10",
-            date_to="2026-01-17",
+            date_from_ts=_df_ts,
+            date_to_ts=_dt_ts,
         )
 
         assert len(result) == 2

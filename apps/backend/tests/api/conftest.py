@@ -139,9 +139,7 @@ def make_token() -> callable:
     from mediqueue.config import get_settings
 
     def _factory(*, user_id: str, role: str = "patient") -> str:
-        token, _, _ = encode_access_token(
-            settings=get_settings(), user_id=user_id, role=role
-        )
+        token, _, _ = encode_access_token(settings=get_settings(), user_id=user_id, role=role)
         return token
 
     return _factory

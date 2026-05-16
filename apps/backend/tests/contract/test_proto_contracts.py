@@ -142,9 +142,9 @@ def test_generated_stub_has_all_rpcs(proto_name: str) -> None:
     stub_instance = stub_class(_FakeChannel())
 
     for rpc_name in EXPECTED_RPCS[proto_name]:
-        assert hasattr(stub_instance, rpc_name), (
-            f"{stub_class.__name__} missing rpc method: {rpc_name}"
-        )
+        assert hasattr(
+            stub_instance, rpc_name
+        ), f"{stub_class.__name__} missing rpc method: {rpc_name}"
 
 
 # ---------- Python-клиенты gRPC ----------
@@ -195,9 +195,7 @@ def test_python_client_exposes_expected_methods(proto_name: str) -> None:
     cls = getattr(importlib.import_module(module_name), class_name)
 
     for method in EXPECTED_CLIENT_METHODS[proto_name]:
-        assert callable(getattr(cls, method, None)), (
-            f"{class_name} missing public method: {method}"
-        )
+        assert callable(getattr(cls, method, None)), f"{class_name} missing public method: {method}"
 
 
 # ---------- Backward compatibility: поля сообщений ----------
@@ -217,7 +215,7 @@ def test_python_client_exposes_expected_methods(proto_name: str) -> None:
                 "refresh_expires_at",
             },
         ),
-        ("auth_pb2", "User", {"id", "email", "full_name", "role", "is_active"}),
+        ("auth_pb2", "User", {"id", "email", "first_name", "last_name", "role", "is_active"}),
         (
             "appointment_pb2",
             "AppointmentInfo",
@@ -226,8 +224,8 @@ def test_python_client_exposes_expected_methods(proto_name: str) -> None:
                 "patient_id",
                 "doctor_id",
                 "slot_id",
-                "starts_at",
-                "ends_at",
+                "starts_at_ts",
+                "ends_at_ts",
                 "status",
                 "idempotency_key",
             },
@@ -254,6 +252,5 @@ def test_proto_message_keeps_required_fields(
     fields = {f.name for f in message_cls.DESCRIPTOR.fields}
     missing = required_fields - fields
     assert not missing, (
-        f"{message_name} missing required fields: {missing}. "
-        f"Available: {sorted(fields)}"
+        f"{message_name} missing required fields: {missing}. " f"Available: {sorted(fields)}"
     )

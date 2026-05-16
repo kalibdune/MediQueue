@@ -76,6 +76,23 @@ static_resources:
                                                   num_retries: 2
                                                   retriable_status_codes: [502, 503, 504]
                                                   per_try_timeout: 10s
+                                        # Технические эндпоинты api-gateway: не /api/-префиксные,
+                                        # но должны идти на backend, а не на frontend.
+                                        - match:
+                                              path: "/readyz"
+                                          route:
+                                              cluster: api_gateway_cluster
+                                              timeout: 5s
+                                        - match:
+                                              path: "/healthz"
+                                          route:
+                                              cluster: api_gateway_cluster
+                                              timeout: 5s
+                                        - match:
+                                              path: "/metrics"
+                                          route:
+                                              cluster: api_gateway_cluster
+                                              timeout: 10s
                                         - match:
                                               prefix: "/ws/"
                                           route:

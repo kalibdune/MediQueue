@@ -24,9 +24,7 @@ class UserClient(GrpcClientBase):
     ) -> user_pb2.ListDoctorsResponse:
         try:
             return await self._stub.ListDoctors(
-                user_pb2.ListDoctorsRequest(
-                    specialty_id=specialty_id, limit=limit, offset=offset
-                )
+                user_pb2.ListDoctorsRequest(specialty_id=specialty_id, limit=limit, offset=offset)
             )
         except grpc.aio.AioRpcError as e:
             raise remap_grpc_error(e) from e
@@ -48,9 +46,7 @@ class UserClient(GrpcClientBase):
     ) -> user_pb2.PatientProfile:
         try:
             return await self._stub.CreatePatient(
-                user_pb2.CreatePatientRequest(
-                    user_id=user_id, phone=phone, birth_date=birth_date
-                )
+                user_pb2.CreatePatientRequest(user_id=user_id, phone=phone, birth_date=birth_date)
             )
         except grpc.aio.AioRpcError as e:
             raise remap_grpc_error(e) from e
@@ -60,9 +56,7 @@ class UserClient(GrpcClientBase):
     ) -> user_pb2.PatientProfile:
         try:
             return await self._stub.UpdatePatient(
-                user_pb2.UpdatePatientRequest(
-                    user_id=user_id, phone=phone, birth_date=birth_date
-                )
+                user_pb2.UpdatePatientRequest(user_id=user_id, phone=phone, birth_date=birth_date)
             )
         except grpc.aio.AioRpcError as e:
             raise remap_grpc_error(e) from e

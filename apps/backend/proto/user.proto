@@ -39,10 +39,12 @@ message PatientProfile {
 message DoctorProfile {
   string id             = 1;  // doctors.id
   string user_id        = 2;
-  string specialty_id   = 3;
-  string specialty_name = 4;
-  string bio            = 5;
-  string created_at     = 6;
+  string first_name     = 3;  // mirror auth.auth_users.first_name
+  string last_name      = 4;  // mirror auth.auth_users.last_name
+  string specialty_id   = 5;
+  string specialty_name = 6;
+  string bio            = 7;
+  string created_at     = 8;
 }
 
 // ---------- Patient requests ----------

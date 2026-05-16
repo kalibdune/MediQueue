@@ -46,7 +46,8 @@ def _user_to_proto(user: UserDTO) -> auth_pb2.User:
     return auth_pb2.User(
         id=user.id,
         email=user.email,
-        full_name=user.full_name,
+        first_name=user.first_name,
+        last_name=user.last_name,
         role=user.role,
         is_active=user.is_active,
     )
@@ -64,9 +65,7 @@ def _result_to_proto(result: AuthResultDTO) -> auth_pb2.AuthResponse:
 
 
 def _token_info_to_proto(info: TokenInfoDTO) -> auth_pb2.ValidateTokenResponse:
-    return auth_pb2.ValidateTokenResponse(
-        user_id=info.user_id, role=info.role, exp=info.exp
-    )
+    return auth_pb2.ValidateTokenResponse(user_id=info.user_id, role=info.role, exp=info.exp)
 
 
 _DOMAIN_TO_GRPC: dict[type[DomainError], grpc.StatusCode] = {
@@ -120,7 +119,8 @@ class AuthServicer(auth_pb2_grpc.AuthServiceServicer):
             self._register.execute(
                 email=request.email,
                 password=request.password,
-                full_name=request.full_name,
+                first_name=request.first_name,
+                last_name=request.last_name,
                 role=request.role or "patient",
             ),
         )

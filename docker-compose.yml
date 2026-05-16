@@ -175,8 +175,10 @@ services:
             <<: *backend-env
             SERVICE_ROLE: auth-service
             GRPC_PORT: "50051"
+            METRICS_PORT: "9100"
         expose:
             - "50051"
+            - "9100"
 
     backend-user-service:
         <<: [*backend-base, *grpc-healthcheck]
@@ -184,8 +186,10 @@ services:
             <<: *backend-env
             SERVICE_ROLE: user-service
             GRPC_PORT: "50051"
+            METRICS_PORT: "9100"
         expose:
             - "50051"
+            - "9100"
 
     backend-schedule-service:
         <<: [*backend-base, *grpc-healthcheck]
@@ -193,8 +197,10 @@ services:
             <<: *backend-env
             SERVICE_ROLE: schedule-service
             GRPC_PORT: "50051"
+            METRICS_PORT: "9100"
         expose:
             - "50051"
+            - "9100"
 
     backend-appointment-service:
         <<: [*backend-base, *grpc-healthcheck]
@@ -202,8 +208,10 @@ services:
             <<: *backend-env
             SERVICE_ROLE: appointment-service
             GRPC_PORT: "50051"
+            METRICS_PORT: "9100"
         expose:
             - "50051"
+            - "9100"
 
     backend-notification-service:
         <<: *backend-base
@@ -222,14 +230,19 @@ services:
             <<: *backend-env
             SERVICE_ROLE: admin-service
             GRPC_PORT: "50051"
+            METRICS_PORT: "9100"
         expose:
             - "50051"
+            - "9100"
 
     backend-worker:
         <<: *backend-base
         environment:
             <<: *backend-env
             SERVICE_ROLE: worker
+            METRICS_PORT: "9100"
+        expose:
+            - "9100"
         healthcheck:
             test: ["CMD", "python", "/app/scripts/worker_healthcheck.py"]
             interval: 15s
@@ -254,9 +267,10 @@ services:
         environment:
             <<: *backend-env
             SERVICE_ROLE: create-admin
-            INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-admin@mediqueue.local}
+            INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-admin@example.com}
             INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-ChangeMeAdmin123!}
-            INITIAL_ADMIN_FULL_NAME: ${INITIAL_ADMIN_FULL_NAME:-System Administrator}
+            INITIAL_ADMIN_FIRST_NAME: ${INITIAL_ADMIN_FIRST_NAME:-System}
+            INITIAL_ADMIN_LAST_NAME: ${INITIAL_ADMIN_LAST_NAME:-Administrator}
         depends_on:
             postgres:
                 condition: service_healthy

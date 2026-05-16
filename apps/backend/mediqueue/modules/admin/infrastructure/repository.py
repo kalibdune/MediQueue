@@ -16,12 +16,8 @@ if TYPE_CHECKING:
 
 
 class AdminSpecialtyRepository:
-    async def get_by_id(
-        self, session: AsyncSession, specialty_id: uuid.UUID
-    ) -> Specialty | None:
-        result = await session.execute(
-            select(Specialty).where(Specialty.id == specialty_id)
-        )
+    async def get_by_id(self, session: AsyncSession, specialty_id: uuid.UUID) -> Specialty | None:
+        result = await session.execute(select(Specialty).where(Specialty.id == specialty_id))
         return result.scalar_one_or_none()
 
     async def get_by_name(self, session: AsyncSession, name: str) -> Specialty | None:
@@ -43,17 +39,13 @@ class AdminSpecialtyRepository:
         return await self.get_by_id(session, specialty_id)
 
     async def delete(self, session: AsyncSession, specialty_id: uuid.UUID) -> int:
-        result = await session.execute(
-            delete(Specialty).where(Specialty.id == specialty_id)
-        )
+        result = await session.execute(delete(Specialty).where(Specialty.id == specialty_id))
         await session.flush()
         return result.rowcount or 0
 
 
 class AdminCabinetRepository:
-    async def get_by_id(
-        self, session: AsyncSession, cabinet_id: uuid.UUID
-    ) -> Cabinet | None:
+    async def get_by_id(self, session: AsyncSession, cabinet_id: uuid.UUID) -> Cabinet | None:
         result = await session.execute(select(Cabinet).where(Cabinet.id == cabinet_id))
         return result.scalar_one_or_none()
 
@@ -69,9 +61,7 @@ class AdminCabinetRepository:
     ) -> Cabinet | None:
         if not values:
             return await self.get_by_id(session, cabinet_id)
-        await session.execute(
-            update(Cabinet).where(Cabinet.id == cabinet_id).values(**values)
-        )
+        await session.execute(update(Cabinet).where(Cabinet.id == cabinet_id).values(**values))
         await session.flush()
         return await self.get_by_id(session, cabinet_id)
 
@@ -90,12 +80,8 @@ class AdminMedicalServiceRepository:
         )
         return result.scalar_one_or_none()
 
-    async def get_by_name(
-        self, session: AsyncSession, name: str
-    ) -> MedicalService | None:
-        result = await session.execute(
-            select(MedicalService).where(MedicalService.name == name)
-        )
+    async def get_by_name(self, session: AsyncSession, name: str) -> MedicalService | None:
+        result = await session.execute(select(MedicalService).where(MedicalService.name == name))
         return result.scalar_one_or_none()
 
     async def update_fields(
@@ -121,9 +107,7 @@ class AdminMedicalServiceRepository:
 
 
 class AdminUserRepository:
-    async def get_by_id(
-        self, session: AsyncSession, user_id: uuid.UUID
-    ) -> AuthUser | None:
+    async def get_by_id(self, session: AsyncSession, user_id: uuid.UUID) -> AuthUser | None:
         result = await session.execute(select(AuthUser).where(AuthUser.id == user_id))
         return result.scalar_one_or_none()
 
@@ -145,7 +129,8 @@ class AdminUserRepository:
             pattern = f"%{query.lower()}%"
             cond = or_(
                 func.lower(AuthUser.email).like(pattern),
-                func.lower(AuthUser.full_name).like(pattern),
+                func.lower(AuthUser.first_name).like(pattern),
+                func.lower(AuthUser.last_name).like(pattern),
             )
             base = base.where(cond)
             count_q = count_q.where(cond)
@@ -168,8 +153,6 @@ class AdminUserRepository:
     async def set_role(
         self, session: AsyncSession, user_id: uuid.UUID, *, role: str
     ) -> AuthUser | None:
-        await session.execute(
-            update(AuthUser).where(AuthUser.id == user_id).values(role=role)
-        )
+        await session.execute(update(AuthUser).where(AuthUser.id == user_id).values(role=role))
         await session.flush()
         return await self.get_by_id(session, user_id)

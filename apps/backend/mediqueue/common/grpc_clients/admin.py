@@ -82,6 +82,7 @@ class AdminClient(GrpcClientBase):
         name: str = "",
         duration_minutes: int = 0,
         price_cents: int = -1,
+        currency: str = "",
         description: str = "",
         clear_description: bool = False,
     ) -> admin_pb2.MedicalService:
@@ -92,6 +93,7 @@ class AdminClient(GrpcClientBase):
                     name=name,
                     duration_minutes=duration_minutes,
                     price_cents=price_cents,
+                    currency=currency,
                     description=description,
                     clear_description=clear_description,
                 )
@@ -101,9 +103,7 @@ class AdminClient(GrpcClientBase):
 
     async def delete_medical_service(self, *, id: str) -> None:
         try:
-            await self._stub.DeleteMedicalService(
-                admin_pb2.DeleteMedicalServiceRequest(id=id)
-            )
+            await self._stub.DeleteMedicalService(admin_pb2.DeleteMedicalServiceRequest(id=id))
         except grpc.aio.AioRpcError as e:
             raise remap_grpc_error(e) from e
 
@@ -119,16 +119,12 @@ class AdminClient(GrpcClientBase):
     ) -> admin_pb2.ListUsersResponse:
         try:
             return await self._stub.ListUsers(
-                admin_pb2.ListUsersRequest(
-                    role=role, query=query, limit=limit, offset=offset
-                )
+                admin_pb2.ListUsersRequest(role=role, query=query, limit=limit, offset=offset)
             )
         except grpc.aio.AioRpcError as e:
             raise remap_grpc_error(e) from e
 
-    async def set_user_active(
-        self, *, user_id: str, is_active: bool
-    ) -> admin_pb2.AuthUser:
+    async def set_user_active(self, *, user_id: str, is_active: bool) -> admin_pb2.AuthUser:
         try:
             return await self._stub.SetUserActive(
                 admin_pb2.SetUserActiveRequest(user_id=user_id, is_active=is_active)
@@ -136,9 +132,7 @@ class AdminClient(GrpcClientBase):
         except grpc.aio.AioRpcError as e:
             raise remap_grpc_error(e) from e
 
-    async def change_user_role(
-        self, *, user_id: str, role: str
-    ) -> admin_pb2.AuthUser:
+    async def change_user_role(self, *, user_id: str, role: str) -> admin_pb2.AuthUser:
         try:
             return await self._stub.ChangeUserRole(
                 admin_pb2.ChangeUserRoleRequest(user_id=user_id, role=role)

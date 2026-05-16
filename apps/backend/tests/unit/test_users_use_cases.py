@@ -202,9 +202,7 @@ class TestCreateDoctorUseCase:
         spec = _specialty()
         doctor = _doctor(user_id=uid, specialty=spec)
         uc = CreateDoctorUseCase(session_factory)
-        uc._specialties = MagicMock(
-            get_by_id=AsyncMock(return_value=spec)
-        )
+        uc._specialties = MagicMock(get_by_id=AsyncMock(return_value=spec))
         uc._doctors = MagicMock(
             get_by_user_id=AsyncMock(return_value=None),
             create=AsyncMock(return_value=doctor),
@@ -227,9 +225,7 @@ class TestCreateDoctorUseCase:
         )
 
         with pytest.raises(NotFoundError):
-            await uc.execute(
-                user_id=str(uuid.uuid4()), specialty_id=str(uuid.uuid4())
-            )
+            await uc.execute(user_id=str(uuid.uuid4()), specialty_id=str(uuid.uuid4()))
         uc._doctors.create.assert_not_called()
 
     @pytest.mark.asyncio
@@ -274,9 +270,7 @@ class TestListDoctorsUseCase:
     async def test_returns_list(self, session_factory) -> None:
         doctors = [_doctor(), _doctor()]
         uc = ListDoctorsUseCase(session_factory)
-        uc._repo = MagicMock(
-            list_doctors=AsyncMock(return_value=(doctors, 2))
-        )
+        uc._repo = MagicMock(list_doctors=AsyncMock(return_value=(doctors, 2)))
 
         result = await uc.execute()
         assert result.total == 2

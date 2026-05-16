@@ -53,18 +53,24 @@ async def test_only_one_concurrent_booking_succeeds(
     successes = [r for r in results if r.startswith("ok:")]
     conflicts = [r for r in results if r.startswith("conflict:")]
 
-    assert len(successes) == 1, f"только одна бронь должна пройти, получили {len(successes)}: {results}"
+    assert (
+        len(successes) == 1
+    ), f"только одна бронь должна пройти, получили {len(successes)}: {results}"
     assert len(conflicts) == concurrency - 1
 
     async with session_factory() as session:
         rows = (
-            await session.execute(
-                select(Appointment).where(
-                    Appointment.slot_id == uuid.UUID(slot_id),
-                    Appointment.status == "created",
+            (
+                await session.execute(
+                    select(Appointment).where(
+                        Appointment.slot_id == uuid.UUID(slot_id),
+                        Appointment.status == "created",
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert len(rows) == 1, "в БД должна быть ровно одна активная запись на слот"
 
 
@@ -83,9 +89,7 @@ async def test_concurrent_bookings_on_different_slots_all_succeed(
         )
         return dto.id
 
-    results = await asyncio.gather(
-        *(book(sid, i) for i, sid in enumerate(booking_setup.slot_ids))
-    )
+    results = await asyncio.gather(*(book(sid, i) for i, sid in enumerate(booking_setup.slot_ids)))
     assert len(set(results)) == len(booking_setup.slot_ids)
 
 

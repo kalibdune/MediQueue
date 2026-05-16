@@ -9,10 +9,14 @@ from typing import TYPE_CHECKING, Any
 import structlog
 from structlog.contextvars import merge_contextvars
 from structlog.processors import (
+    CallsiteParameter,
+    CallsiteParameterAdder,
     JSONRenderer,
     StackInfoRenderer,
     TimeStamper,
+    UnicodeDecoder,
     add_log_level,
+    dict_tracebacks,
     format_exc_info,
 )
 from structlog.stdlib import (
@@ -62,6 +66,10 @@ def configure_logging(settings: Settings) -> None:
     for noisy in ("uvicorn.access", "asyncio", "sqlalchemy.engine"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
+    # sort_keys=True у JSONRenderer даёт стабильный порядок полей в логах —
+    # удобно для grep/diff и человекочитаемых дампов.
+    # dict_tracebacks превращает exc_info в структурированный список фреймов
+    # вместо строки — лучше для JSON-агрегаторов (Loki/Elastic).
     structlog.configure(
         processors=[
             merge_contextvars,
@@ -69,10 +77,19 @@ def configure_logging(settings: Settings) -> None:
             _add_app_context(settings),
             add_log_level,
             add_logger_name,
+            CallsiteParameterAdder(
+                parameters=(
+                    CallsiteParameter.MODULE,
+                    CallsiteParameter.FUNC_NAME,
+                    CallsiteParameter.LINENO,
+                ),
+            ),
             TimeStamper(fmt="iso", utc=True, key="timestamp"),
             StackInfoRenderer(),
+            dict_tracebacks,
             format_exc_info,
-            JSONRenderer(),
+            UnicodeDecoder(),
+            JSONRenderer(sort_keys=True),
         ],
         wrapper_class=BoundLogger,
         logger_factory=LoggerFactory(),

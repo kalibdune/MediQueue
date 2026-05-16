@@ -78,10 +78,14 @@ async def test_worker_publishes_booking_event_to_redis(
 
     async with session_factory() as session:
         events = (
-            await session.execute(
-                select(OutboxEvent).where(OutboxEvent.aggregate_id == booked.id)
+            (
+                await session.execute(
+                    select(OutboxEvent).where(OutboxEvent.aggregate_id == booked.id)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert all(e.processed_at is not None for e in events)
 
 
@@ -128,8 +132,6 @@ async def test_worker_skips_events_without_user_id_but_marks_processed(
 
     async with session_factory() as session:
         row = (
-            await session.execute(
-                select(OutboxEvent).where(OutboxEvent.id == event_id)
-            )
+            await session.execute(select(OutboxEvent).where(OutboxEvent.id == event_id))
         ).scalar_one()
         assert row.processed_at is not None

@@ -14,7 +14,11 @@ from typing import TYPE_CHECKING
 from mediqueue.common.db import create_engine, create_session_factory, dispose_engine
 from mediqueue.common.lifecycle import ShutdownEvent, run_with_graceful_shutdown
 from mediqueue.common.logging import get_logger
-from mediqueue.common.metrics import OUTBOX_FAILED_TOTAL, OUTBOX_PROCESSED_TOTAL
+from mediqueue.common.metrics import (
+    OUTBOX_FAILED_TOTAL,
+    OUTBOX_PROCESSED_TOTAL,
+    start_metrics_server,
+)
 from mediqueue.common.redis import close_redis, create_redis
 from mediqueue.modules.appointments.infrastructure.repository import OutboxRepository
 
@@ -104,6 +108,8 @@ def run(settings: Settings) -> None:
         engine: AsyncEngine = create_engine(settings)
         session_factory = create_session_factory(engine)
         redis = create_redis(settings)
+        # HTTP-эндпоинт /metrics — Prometheus снимает outbox_events_*
+        start_metrics_server(settings.metrics_port)
         try:
             await _outbox_loop(shutdown, session_factory, redis)
         finally:

@@ -14,12 +14,22 @@ class AuthClient(GrpcClientBase):
         self._stub = auth_pb2_grpc.AuthServiceStub(self._channel)
 
     async def register(
-        self, *, email: str, password: str, full_name: str, role: str = "patient"
+        self,
+        *,
+        email: str,
+        password: str,
+        first_name: str,
+        last_name: str,
+        role: str = "patient",
     ) -> auth_pb2.AuthResponse:
         try:
             return await self._stub.Register(
                 auth_pb2.RegisterRequest(
-                    email=email, password=password, full_name=full_name, role=role
+                    email=email,
+                    password=password,
+                    first_name=first_name,
+                    last_name=last_name,
+                    role=role,
                 )
             )
         except grpc.aio.AioRpcError as e:
@@ -35,9 +45,7 @@ class AuthClient(GrpcClientBase):
     ) -> auth_pb2.AuthResponse:
         try:
             return await self._stub.Login(
-                auth_pb2.LoginRequest(
-                    email=email, password=password, user_agent=user_agent, ip=ip
-                )
+                auth_pb2.LoginRequest(email=email, password=password, user_agent=user_agent, ip=ip)
             )
         except grpc.aio.AioRpcError as e:
             raise remap_grpc_error(e) from e
@@ -47,9 +55,7 @@ class AuthClient(GrpcClientBase):
     ) -> auth_pb2.AuthResponse:
         try:
             return await self._stub.RefreshTokens(
-                auth_pb2.RefreshRequest(
-                    refresh_token=refresh_token, user_agent=user_agent, ip=ip
-                )
+                auth_pb2.RefreshRequest(refresh_token=refresh_token, user_agent=user_agent, ip=ip)
             )
         except grpc.aio.AioRpcError as e:
             raise remap_grpc_error(e) from e

@@ -96,6 +96,7 @@ def _settings_env(database_url: str, redis_url: str) -> Iterator[None]:
     os.environ["APP_ENV"] = "test"
 
     from mediqueue.config import get_settings
+
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -139,9 +140,7 @@ async def _clean_db(engine: AsyncEngine) -> AsyncIterator[None]:
     async with engine.begin() as conn:
         for schema in SCHEMAS:
             res = await conn.execute(
-                text(
-                    "SELECT tablename FROM pg_tables WHERE schemaname = :schema"
-                ),
+                text("SELECT tablename FROM pg_tables WHERE schemaname = :schema"),
                 {"schema": schema},
             )
             tables = [row[0] for row in res.fetchall()]

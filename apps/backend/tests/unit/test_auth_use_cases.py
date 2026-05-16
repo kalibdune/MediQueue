@@ -39,7 +39,8 @@ def _fake_user(
     email: str = "u@example.com",
     password: str = "secret-password",
     role: str = "patient",
-    full_name: str = "John Doe",
+    first_name: str = "John",
+    last_name: str = "Doe",
     is_active: bool = True,
 ) -> MagicMock:
     user = MagicMock(name="AuthUser")
@@ -47,7 +48,8 @@ def _fake_user(
     user.email = email
     user.password_hash = hash_password(password)
     user.role = role
-    user.full_name = full_name
+    user.first_name = first_name
+    user.last_name = last_name
     user.is_active = is_active
     return user
 
@@ -71,7 +73,8 @@ class TestRegisterUseCase:
         result = await uc.execute(
             email="new@example.com",
             password="hunter22-strong",
-            full_name="New Person",
+            first_name="New",
+            last_name="Person",
         )
 
         assert result.user.email == "new@example.com"
@@ -92,15 +95,14 @@ class TestRegisterUseCase:
             await uc.execute(
                 email="x@example.com",
                 password="hunter22-strong",
-                full_name="X",
+                first_name="X",
+                last_name="X",
                 role="superuser",
             )
         uc._users.get_by_email.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_conflict_when_email_taken(
-        self, session_factory, fake_settings
-    ) -> None:
+    async def test_conflict_when_email_taken(self, session_factory, fake_settings) -> None:
         uc = RegisterUseCase(session_factory, fake_settings)
         uc._users = MagicMock(
             get_by_email=AsyncMock(return_value=_fake_user()),
@@ -112,7 +114,8 @@ class TestRegisterUseCase:
             await uc.execute(
                 email="dup@example.com",
                 password="hunter22-strong",
-                full_name="Dup",
+                first_name="Dup",
+                last_name="Dup",
             )
         uc._users.create_user.assert_not_awaited()
 
@@ -142,9 +145,7 @@ class TestLoginUseCase:
         session.commit.assert_awaited_once()
 
     @pytest.mark.asyncio
-    async def test_rejects_wrong_password(
-        self, session_factory, fake_settings
-    ) -> None:
+    async def test_rejects_wrong_password(self, session_factory, fake_settings) -> None:
         uc = LoginUseCase(session_factory, fake_settings)
         user = _fake_user(password="real-password-1234")
         uc._users = MagicMock(get_by_email=AsyncMock(return_value=user))
@@ -154,9 +155,7 @@ class TestLoginUseCase:
             await uc.execute(email=user.email, password="not-the-password")
 
     @pytest.mark.asyncio
-    async def test_rejects_unknown_email(
-        self, session_factory, fake_settings
-    ) -> None:
+    async def test_rejects_unknown_email(self, session_factory, fake_settings) -> None:
         uc = LoginUseCase(session_factory, fake_settings)
         uc._users = MagicMock(get_by_email=AsyncMock(return_value=None))
         uc._sessions = MagicMock(create=AsyncMock())
@@ -165,9 +164,7 @@ class TestLoginUseCase:
             await uc.execute(email="ghost@example.com", password="whatever")
 
     @pytest.mark.asyncio
-    async def test_rejects_disabled_user(
-        self, session_factory, fake_settings
-    ) -> None:
+    async def test_rejects_disabled_user(self, session_factory, fake_settings) -> None:
         uc = LoginUseCase(session_factory, fake_settings)
         user = _fake_user(password="pw-1234", is_active=False)
         uc._users = MagicMock(get_by_email=AsyncMock(return_value=user))
@@ -181,9 +178,7 @@ class TestLoginUseCase:
 
 
 def _make_refresh_token(fake_settings, user_id: uuid.UUID, role: str = "patient") -> str:
-    token, _, _ = encode_refresh_token(
-        settings=fake_settings, user_id=str(user_id), role=role
-    )
+    token, _, _ = encode_refresh_token(settings=fake_settings, user_id=str(user_id), role=role)
     return token
 
 
@@ -214,9 +209,7 @@ class TestRefreshTokensUseCase:
         session.commit.assert_awaited_once()
 
     @pytest.mark.asyncio
-    async def test_rejects_unknown_session(
-        self, session_factory, fake_settings
-    ) -> None:
+    async def test_rejects_unknown_session(self, session_factory, fake_settings) -> None:
         token = _make_refresh_token(fake_settings, uuid.uuid4())
         uc = RefreshTokensUseCase(session_factory, fake_settings)
         uc._sessions = MagicMock(
@@ -230,9 +223,7 @@ class TestRefreshTokensUseCase:
         uc._sessions.revoke.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_rejects_expired_session(
-        self, session_factory, fake_settings
-    ) -> None:
+    async def test_rejects_expired_session(self, session_factory, fake_settings) -> None:
         user = _fake_user()
         token = _make_refresh_token(fake_settings, user.id)
         stored = MagicMock(expires_at=datetime.now(timezone.utc) - timedelta(seconds=1))
@@ -248,9 +239,7 @@ class TestRefreshTokensUseCase:
             await uc.execute(refresh_token=token)
 
     @pytest.mark.asyncio
-    async def test_rejects_disabled_user(
-        self, session_factory, fake_settings
-    ) -> None:
+    async def test_rejects_disabled_user(self, session_factory, fake_settings) -> None:
         user = _fake_user(is_active=False)
         token = _make_refresh_token(fake_settings, user.id)
         stored = MagicMock(expires_at=datetime.now(timezone.utc) + timedelta(days=1))
@@ -266,9 +255,7 @@ class TestRefreshTokensUseCase:
             await uc.execute(refresh_token=token)
 
     @pytest.mark.asyncio
-    async def test_rejects_malformed_token(
-        self, session_factory, fake_settings
-    ) -> None:
+    async def test_rejects_malformed_token(self, session_factory, fake_settings) -> None:
         uc = RefreshTokensUseCase(session_factory, fake_settings)
         uc._sessions = MagicMock(get_active_by_token_hash=AsyncMock())
         uc._users = MagicMock(get_by_id=AsyncMock())
@@ -282,9 +269,7 @@ class TestRefreshTokensUseCase:
 
 class TestLogoutUseCase:
     @pytest.mark.asyncio
-    async def test_revokes_active_session(
-        self, session_factory, session
-    ) -> None:
+    async def test_revokes_active_session(self, session_factory, session) -> None:
         stored = MagicMock()
         stored.id = uuid.uuid4()
         uc = LogoutUseCase(session_factory)
@@ -299,9 +284,7 @@ class TestLogoutUseCase:
         session.commit.assert_awaited_once()
 
     @pytest.mark.asyncio
-    async def test_is_idempotent_when_session_missing(
-        self, session_factory, session
-    ) -> None:
+    async def test_is_idempotent_when_session_missing(self, session_factory, session) -> None:
         uc = LogoutUseCase(session_factory)
         uc._sessions = MagicMock(
             get_active_by_token_hash=AsyncMock(return_value=None),
@@ -322,9 +305,7 @@ class TestValidateTokenUseCase:
         from mediqueue.common.security.jwt import encode_access_token
 
         user_id = str(uuid.uuid4())
-        token, _, _ = encode_access_token(
-            settings=fake_settings, user_id=user_id, role="doctor"
-        )
+        token, _, _ = encode_access_token(settings=fake_settings, user_id=user_id, role="doctor")
         uc = ValidateTokenUseCase(fake_settings)
         info = uc.execute(access_token=token)
         assert info.user_id == user_id

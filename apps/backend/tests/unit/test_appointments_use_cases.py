@@ -88,9 +88,7 @@ class TestBookAppointmentUseCase:
         assert dto.slot_id == str(slot.id)
 
     @pytest.mark.asyncio
-    async def test_returns_existing_on_idempotency_hit(
-        self, session_factory
-    ) -> None:
+    async def test_returns_existing_on_idempotency_hit(self, session_factory) -> None:
         existing = _appointment()
         uc = BookAppointmentUseCase(session_factory)
         uc._repo = MagicMock(
@@ -112,9 +110,7 @@ class TestBookAppointmentUseCase:
         uc._outbox.create.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_conflict_when_slot_already_reserved(
-        self, session_factory
-    ) -> None:
+    async def test_conflict_when_slot_already_reserved(self, session_factory) -> None:
         slot = _slot(is_reserved=True)
         uc = BookAppointmentUseCase(session_factory)
         uc._repo = MagicMock(
@@ -150,9 +146,7 @@ class TestBookAppointmentUseCase:
             )
 
     @pytest.mark.asyncio
-    async def test_no_outbox_when_user_id_unavailable(
-        self, session_factory, session
-    ) -> None:
+    async def test_no_outbox_when_user_id_unavailable(self, session_factory, session) -> None:
         slot = _slot(is_reserved=False)
         appt = _appointment(slot_id=slot.id)
 
@@ -202,9 +196,7 @@ class TestGetAppointmentUseCase:
 
 class TestCancelAppointmentUseCase:
     @pytest.mark.asyncio
-    async def test_cancels_created_appointment(
-        self, session_factory, session
-    ) -> None:
+    async def test_cancels_created_appointment(self, session_factory, session) -> None:
         appt = _appointment(status="created")
         updated = _appointment(status="cancelled_by_patient")
         user_id = uuid.uuid4()
@@ -232,9 +224,7 @@ class TestCancelAppointmentUseCase:
         uc._outbox = MagicMock()
 
         with pytest.raises(ValidationFailedError):
-            await uc.execute(
-                appointment_id=str(uuid.uuid4()), reason="unknown"
-            )
+            await uc.execute(appointment_id=str(uuid.uuid4()), reason="unknown")
 
     @pytest.mark.asyncio
     async def test_conflict_on_already_cancelled(self, session_factory) -> None:
@@ -279,9 +269,7 @@ class TestCancelAppointmentUseCase:
 
 class TestConfirmAppointmentUseCase:
     @pytest.mark.asyncio
-    async def test_confirms_created_appointment(
-        self, session_factory, session
-    ) -> None:
+    async def test_confirms_created_appointment(self, session_factory, session) -> None:
         appt = _appointment(status="created")
         confirmed = _appointment(status="confirmed")
         uc = ConfirmAppointmentUseCase(session_factory)
@@ -325,9 +313,7 @@ class TestConfirmAppointmentUseCase:
 class TestCompleteAppointmentUseCase:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("status", ["created", "confirmed"])
-    async def test_completes_valid_statuses(
-        self, session_factory, session, status
-    ) -> None:
+    async def test_completes_valid_statuses(self, session_factory, session, status) -> None:
         appt = _appointment(status=status)
         completed = _appointment(status="completed")
         uc = CompleteAppointmentUseCase(session_factory)
@@ -363,9 +349,7 @@ class TestListPatientAppointmentsUseCase:
         pid = uuid.uuid4()
         appts = [_appointment(patient_id=pid), _appointment(patient_id=pid)]
         uc = ListPatientAppointmentsUseCase(session_factory)
-        uc._repo = MagicMock(
-            list_by_patient=AsyncMock(return_value=(appts, 2))
-        )
+        uc._repo = MagicMock(list_by_patient=AsyncMock(return_value=(appts, 2)))
 
         result = await uc.execute(patient_id=str(pid))
 
@@ -401,9 +385,7 @@ class TestListDoctorAppointmentsUseCase:
         did = uuid.uuid4()
         appts = [_appointment(doctor_id=did)]
         uc = ListDoctorAppointmentsUseCase(session_factory)
-        uc._repo = MagicMock(
-            list_by_doctor=AsyncMock(return_value=(appts, 1))
-        )
+        uc._repo = MagicMock(list_by_doctor=AsyncMock(return_value=(appts, 1)))
 
         result = await uc.execute(doctor_id=str(did))
 

@@ -20,6 +20,7 @@ router = APIRouter(tags=["users"])
 
 # ---------- Schemas ----------
 
+
 class UpdatePatientRequest(BaseModel):
     phone: str = ""
     birth_date: str = ""  # "YYYY-MM-DD"
@@ -27,18 +28,17 @@ class UpdatePatientRequest(BaseModel):
 
 # ---------- Specialties ----------
 
+
 @router.get("/specialties")
 async def list_specialties(
     client: Annotated[UserClient, Depends(get_user_client)],
 ) -> Any:
     resp = await client.list_specialties()
-    return [
-        {"id": s.id, "name": s.name, "description": s.description}
-        for s in resp.specialties
-    ]
+    return [{"id": s.id, "name": s.name, "description": s.description} for s in resp.specialties]
 
 
 # ---------- Doctors ----------
+
 
 @router.get("/doctors")
 async def list_doctors(
@@ -47,9 +47,7 @@ async def list_doctors(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> Any:
-    resp = await client.list_doctors(
-        specialty_id=specialty_id, limit=limit, offset=offset
-    )
+    resp = await client.list_doctors(specialty_id=specialty_id, limit=limit, offset=offset)
     return {
         "total": resp.total,
         "items": [
@@ -83,6 +81,7 @@ async def get_doctor(
 
 
 # ---------- Patient profile (требует auth) ----------
+
 
 @router.get("/me/patient")
 async def get_my_patient_profile(

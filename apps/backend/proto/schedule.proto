@@ -7,6 +7,10 @@ package mediqueue.schedule.v1;
 // Сервер: runtime роль `schedule-service` (gRPC на :50053, через Envoy internal).
 // Клиенты: api-gateway (просмотр расписания, выбор слота),
 //           appointment-service (ReserveSlot / ReleaseSlot при бронировании).
+//
+// Все даты/время — unix-seconds (int64 UTC). Дата без времени (work_date)
+// тоже передаётся как unix-seconds полуночи UTC соответствующего дня —
+// клиент сам приводит к нужной TZ.
 
 service ScheduleService {
   // ---- Cabinets ----
@@ -43,25 +47,26 @@ message MedicalService {
   string name             = 2;
   int32  duration_minutes = 3;
   int32  price_cents      = 4;
-  string description      = 5;
+  string currency         = 5;  // ISO-4217: "RUB" | "USD" | "EUR"
+  string description      = 6;
 }
 
 message ScheduleInfo {
-  string id         = 1;
-  string doctor_id  = 2;  // users.doctors.id
-  string work_date  = 3;  // "YYYY-MM-DD"
-  string starts_at  = 4;  // ISO 8601
-  string ends_at    = 5;
-  string cabinet_id = 6;  // optional, "" if none
-  int32  slot_count = 7;  // сколько слотов сгенерировано
+  string id            = 1;
+  string doctor_id     = 2;  // users.doctors.id
+  int64  work_date_ts  = 3;  // unix seconds: 00:00:00 UTC рабочего дня
+  int64  starts_at_ts  = 4;  // unix seconds (UTC)
+  int64  ends_at_ts    = 5;
+  string cabinet_id    = 6;  // optional, "" if none
+  int32  slot_count    = 7;  // сколько слотов сгенерировано
 }
 
 message TimeSlot {
-  string id          = 1;
-  string schedule_id = 2;
-  string starts_at   = 3;  // ISO 8601
-  string ends_at     = 4;
-  bool   is_reserved = 5;
+  string id           = 1;
+  string schedule_id  = 2;
+  int64  starts_at_ts = 3;  // unix seconds (UTC)
+  int64  ends_at_ts   = 4;
+  bool   is_reserved  = 5;
 }
 
 // ---------- Cabinet requests ----------
@@ -84,7 +89,8 @@ message CreateMedicalServiceRequest {
   string name             = 1;
   int32  duration_minutes = 2;
   int32  price_cents      = 3;
-  string description      = 4;
+  string currency         = 4;  // "" → дефолт "RUB"
+  string description      = 5;
 }
 
 message ListMedicalServicesRequest {}
@@ -96,24 +102,24 @@ message ListMedicalServicesResponse {
 // ---------- Schedule requests ----------
 
 message CreateScheduleRequest {
-  string doctor_id  = 1;
-  string work_date  = 2;  // "YYYY-MM-DD"
-  string starts_at  = 3;  // ISO 8601 datetime with tz
-  string ends_at    = 4;
-  string cabinet_id = 5;  // optional
+  string doctor_id    = 1;
+  int64  work_date_ts = 2;  // unix seconds полуночи UTC
+  int64  starts_at_ts = 3;  // unix seconds
+  int64  ends_at_ts   = 4;
+  string cabinet_id   = 5;  // optional
 }
 
 message GetScheduleRequest {
-  string doctor_id  = 1;
-  string work_date  = 2;  // "YYYY-MM-DD"
+  string doctor_id    = 1;
+  int64  work_date_ts = 2;  // unix seconds полуночи UTC
 }
 
 message ListSchedulesRequest {
-  string doctor_id   = 1;  // optional filter
-  string date_from   = 2;  // "YYYY-MM-DD", optional
-  string date_to     = 3;  // "YYYY-MM-DD", optional
-  int32  limit       = 4;
-  int32  offset      = 5;
+  string doctor_id      = 1;  // optional filter
+  int64  date_from_ts   = 2;  // unix seconds, 0 = без нижней границы
+  int64  date_to_ts     = 3;  // unix seconds, 0 = без верхней границы
+  int32  limit          = 4;
+  int32  offset         = 5;
 }
 
 message ListSchedulesResponse {
@@ -134,9 +140,9 @@ message GenerateSlotsResponse {
 }
 
 message ListAvailableSlotsRequest {
-  string doctor_id  = 1;
-  string date_from  = 2;  // "YYYY-MM-DD"
-  string date_to    = 3;  // "YYYY-MM-DD"
+  string doctor_id    = 1;
+  int64  date_from_ts = 2;  // unix seconds, 0 = today UTC
+  int64  date_to_ts   = 3;  // unix seconds, 0 = +7 дней от date_from
 }
 
 message ListAvailableSlotsResponse {

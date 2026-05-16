@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     http_port: int = Field(default=8000)
     grpc_port: int = Field(default=50051)
     ws_port: int = Field(default=8001)
+    # Прометей-эндпоинт для gRPC-ролей и worker'а; api-gateway отдаёт
+    # /metrics в составе своего HTTP-сервера и игнорирует это поле.
+    metrics_port: int = Field(default=9100)
 
     # ----- Granian -----
     granian_workers: int = Field(default=2)
@@ -90,9 +93,13 @@ class Settings(BaseSettings):
     admin_service_grpc_url: str = Field(default="envoy-internal:50056")
 
     # ----- Initial admin -----
-    initial_admin_email: str = Field(default="admin@mediqueue.local")
+    # .local — reserved TLD; pydantic[email] (email-validator) её отклоняет
+    # с сообщением "special-use or reserved name". Поэтому дефолт на ровном
+    # домене из RFC 2606 — admin@example.com.
+    initial_admin_email: str = Field(default="admin@example.com")
     initial_admin_password: str = Field(default="ChangeMeAdmin123!")
-    initial_admin_full_name: str = Field(default="System Administrator")
+    initial_admin_first_name: str = Field(default="System")
+    initial_admin_last_name: str = Field(default="Administrator")
 
     # ----- Misc -----
     shutdown_timeout_seconds: int = Field(default=15)

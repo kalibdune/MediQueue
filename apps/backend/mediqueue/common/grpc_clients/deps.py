@@ -21,6 +21,7 @@ _bearer = HTTPBearer(auto_error=False)
 
 # ---------- Client accessors ----------
 
+
 def get_auth_client(request: Request) -> AuthClient:
     return request.app.state.auth_client
 
@@ -42,6 +43,7 @@ def get_admin_client(request: Request) -> AdminClient:
 
 
 # ---------- Auth dependencies ----------
+
 
 async def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],

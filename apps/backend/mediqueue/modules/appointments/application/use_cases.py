@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 
 # ---------- DTO ----------
 
+
 @dataclass(frozen=True, slots=True)
 class AppointmentDTO:
     id: str
@@ -61,6 +62,7 @@ class AppointmentListDTO:
 
 # ---------- Converter ----------
 
+
 def _to_dto(a: Appointment) -> AppointmentDTO:
     return AppointmentDTO(
         id=str(a.id),
@@ -79,6 +81,7 @@ def _to_dto(a: Appointment) -> AppointmentDTO:
 
 
 # ---------- Use cases ----------
+
 
 class BookAppointmentUseCase:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
@@ -104,9 +107,7 @@ class BookAppointmentUseCase:
         async with self._session_factory() as session:
             # Idempotency: если запрос уже обрабатывался — вернуть существующую запись.
             if idempotency_key:
-                existing = await self._repo.get_by_idempotency_key(
-                    session, idempotency_key
-                )
+                existing = await self._repo.get_by_idempotency_key(session, idempotency_key)
                 if existing is not None:
                     return _to_dto(existing)
 
@@ -173,14 +174,10 @@ class CancelAppointmentUseCase:
         self._repo = AppointmentRepository()
         self._outbox = OutboxRepository()
 
-    async def execute(
-        self, *, appointment_id: str, reason: str = "patient"
-    ) -> AppointmentDTO:
+    async def execute(self, *, appointment_id: str, reason: str = "patient") -> AppointmentDTO:
         if reason not in ("patient", "clinic"):
             raise ValidationFailedError("reason must be 'patient' or 'clinic'")
-        new_status = (
-            "cancelled_by_patient" if reason == "patient" else "cancelled_by_clinic"
-        )
+        new_status = "cancelled_by_patient" if reason == "patient" else "cancelled_by_clinic"
         aid = uuid.UUID(appointment_id)
 
         async with self._session_factory() as session:
@@ -233,9 +230,7 @@ class ConfirmAppointmentUseCase:
             if appointment is None:
                 raise NotFoundError("Appointment not found")
             if appointment.status != "created":
-                raise ConflictError(
-                    f"Cannot confirm appointment in status '{appointment.status}'"
-                )
+                raise ConflictError(f"Cannot confirm appointment in status '{appointment.status}'")
             updated = await self._repo.update_status(session, aid, "confirmed")
             await session.commit()
             return _to_dto(updated)  # type: ignore[arg-type]
@@ -253,9 +248,7 @@ class CompleteAppointmentUseCase:
             if appointment is None:
                 raise NotFoundError("Appointment not found")
             if appointment.status not in ("created", "confirmed"):
-                raise ConflictError(
-                    f"Cannot complete appointment in status '{appointment.status}'"
-                )
+                raise ConflictError(f"Cannot complete appointment in status '{appointment.status}'")
             updated = await self._repo.update_status(session, aid, "completed")
             await session.commit()
             return _to_dto(updated)  # type: ignore[arg-type]
@@ -287,9 +280,7 @@ class ListPatientAppointmentsUseCase:
                 limit=limit,
                 offset=offset,
             )
-            return AppointmentListDTO(
-                appointments=[_to_dto(a) for a in rows], total=total
-            )
+            return AppointmentListDTO(appointments=[_to_dto(a) for a in rows], total=total)
 
 
 class ListDoctorAppointmentsUseCase:
@@ -324,6 +315,4 @@ class ListDoctorAppointmentsUseCase:
                 limit=limit,
                 offset=offset,
             )
-            return AppointmentListDTO(
-                appointments=[_to_dto(a) for a in rows], total=total
-            )
+            return AppointmentListDTO(appointments=[_to_dto(a) for a in rows], total=total)

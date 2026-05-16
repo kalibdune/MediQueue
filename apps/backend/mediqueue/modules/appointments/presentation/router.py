@@ -22,9 +22,10 @@ router = APIRouter(tags=["appointments"])
 
 # ---------- Schemas ----------
 
+
 class BookRequest(BaseModel):
     slot_id: str
-    doctor_user_id: str         # user_id врача (для получения doctor_id из UserService)
+    doctor_user_id: str  # user_id врача (для получения doctor_id из UserService)
     service_id: str = ""
     notes: str = ""
     idempotency_key: str = ""
@@ -37,8 +38,8 @@ def _fmt(a: Any) -> dict:
         "doctor_id": a.doctor_id,
         "slot_id": a.slot_id,
         "service_id": a.service_id,
-        "starts_at": a.starts_at,
-        "ends_at": a.ends_at,
+        "starts_at_ts": a.starts_at_ts,
+        "ends_at_ts": a.ends_at_ts,
         "status": a.status,
         "notes": a.notes,
         "idempotency_key": a.idempotency_key,
@@ -48,6 +49,7 @@ def _fmt(a: Any) -> dict:
 
 
 # ---------- Endpoints ----------
+
 
 @router.post("", status_code=201)
 async def book_appointment(

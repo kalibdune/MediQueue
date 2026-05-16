@@ -67,6 +67,7 @@ async def _run_or_abort(
 
 # ---------- Proto converters ----------
 
+
 def _cabinet_to_proto(dto: CabinetDTO) -> schedule_pb2.Cabinet:
     return schedule_pb2.Cabinet(
         id=dto.id, number=dto.number, floor=dto.floor, description=dto.description
@@ -79,6 +80,7 @@ def _service_to_proto(dto: MedicalServiceDTO) -> schedule_pb2.MedicalService:
         name=dto.name,
         duration_minutes=dto.duration_minutes,
         price_cents=dto.price_cents,
+        currency=dto.currency,
         description=dto.description,
     )
 
@@ -87,9 +89,9 @@ def _schedule_to_proto(dto: ScheduleDTO) -> schedule_pb2.ScheduleInfo:
     return schedule_pb2.ScheduleInfo(
         id=dto.id,
         doctor_id=dto.doctor_id,
-        work_date=dto.work_date,
-        starts_at=dto.starts_at,
-        ends_at=dto.ends_at,
+        work_date_ts=dto.work_date_ts,
+        starts_at_ts=dto.starts_at_ts,
+        ends_at_ts=dto.ends_at_ts,
         cabinet_id=dto.cabinet_id,
         slot_count=dto.slot_count,
     )
@@ -99,13 +101,14 @@ def _slot_to_proto(dto: TimeSlotDTO) -> schedule_pb2.TimeSlot:
     return schedule_pb2.TimeSlot(
         id=dto.id,
         schedule_id=dto.schedule_id,
-        starts_at=dto.starts_at,
-        ends_at=dto.ends_at,
+        starts_at_ts=dto.starts_at_ts,
+        ends_at_ts=dto.ends_at_ts,
         is_reserved=dto.is_reserved,
     )
 
 
 # ---------- Servicer ----------
+
 
 class ScheduleServicer(schedule_pb2_grpc.ScheduleServiceServicer):
     def __init__(self, *, session_factory: async_sessionmaker[AsyncSession]) -> None:
@@ -142,12 +145,8 @@ class ScheduleServicer(schedule_pb2_grpc.ScheduleServiceServicer):
         request: schedule_pb2.ListCabinetsRequest,
         context: grpc.aio.ServicerContext,
     ) -> schedule_pb2.ListCabinetsResponse:
-        cabinets = await _run_or_abort(
-            context, "ListCabinets", self._list_cabinets.execute()
-        )
-        return schedule_pb2.ListCabinetsResponse(
-            cabinets=[_cabinet_to_proto(c) for c in cabinets]
-        )
+        cabinets = await _run_or_abort(context, "ListCabinets", self._list_cabinets.execute())
+        return schedule_pb2.ListCabinetsResponse(cabinets=[_cabinet_to_proto(c) for c in cabinets])
 
     async def CreateMedicalService(  # noqa: N802
         self,
@@ -161,6 +160,7 @@ class ScheduleServicer(schedule_pb2_grpc.ScheduleServiceServicer):
                 name=request.name,
                 duration_minutes=request.duration_minutes,
                 price_cents=request.price_cents,
+                currency=request.currency,
                 description=request.description,
             ),
         )
@@ -188,9 +188,9 @@ class ScheduleServicer(schedule_pb2_grpc.ScheduleServiceServicer):
             "CreateSchedule",
             self._create_schedule.execute(
                 doctor_id=request.doctor_id,
-                work_date=request.work_date,
-                starts_at=request.starts_at,
-                ends_at=request.ends_at,
+                work_date_ts=request.work_date_ts,
+                starts_at_ts=request.starts_at_ts,
+                ends_at_ts=request.ends_at_ts,
                 cabinet_id=request.cabinet_id,
             ),
         )
@@ -206,7 +206,7 @@ class ScheduleServicer(schedule_pb2_grpc.ScheduleServiceServicer):
             "GetSchedule",
             self._get_schedule.execute(
                 doctor_id=request.doctor_id,
-                work_date=request.work_date,
+                work_date_ts=request.work_date_ts,
             ),
         )
         return _schedule_to_proto(dto)
@@ -221,8 +221,8 @@ class ScheduleServicer(schedule_pb2_grpc.ScheduleServiceServicer):
             "ListSchedules",
             self._list_schedules.execute(
                 doctor_id=request.doctor_id,
-                date_from=request.date_from,
-                date_to=request.date_to,
+                date_from_ts=request.date_from_ts,
+                date_to_ts=request.date_to_ts,
                 limit=request.limit,
                 offset=request.offset,
             ),
@@ -260,13 +260,11 @@ class ScheduleServicer(schedule_pb2_grpc.ScheduleServiceServicer):
             "ListAvailableSlots",
             self._list_available.execute(
                 doctor_id=request.doctor_id,
-                date_from=request.date_from,
-                date_to=request.date_to,
+                date_from_ts=request.date_from_ts,
+                date_to_ts=request.date_to_ts,
             ),
         )
-        return schedule_pb2.ListAvailableSlotsResponse(
-            slots=[_slot_to_proto(s) for s in slots]
-        )
+        return schedule_pb2.ListAvailableSlotsResponse(slots=[_slot_to_proto(s) for s in slots])
 
     async def ReserveSlot(  # noqa: N802
         self,

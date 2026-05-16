@@ -86,6 +86,7 @@ def _service_to_proto(dto: MedicalServiceDTO) -> admin_pb2.MedicalService:
         name=dto.name,
         duration_minutes=dto.duration_minutes,
         price_cents=dto.price_cents,
+        currency=dto.currency,
         description=dto.description,
     )
 
@@ -94,7 +95,8 @@ def _user_to_proto(dto: AuthUserDTO) -> admin_pb2.AuthUser:
     return admin_pb2.AuthUser(
         id=dto.id,
         email=dto.email,
-        full_name=dto.full_name,
+        first_name=dto.first_name,
+        last_name=dto.last_name,
         role=dto.role,
         is_active=dto.is_active,
         created_at=dto.created_at,
@@ -198,6 +200,7 @@ class AdminServicer(admin_pb2_grpc.AdminServiceServicer):
                 name=request.name or None,
                 duration_minutes=request.duration_minutes or None,
                 price_cents=price,
+                currency=request.currency or None,
                 description=request.description or None,
                 clear_description=request.clear_description,
             ),

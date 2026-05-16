@@ -10,6 +10,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
 
+from mediqueue.common.enums import Currency, UserRole
 from mediqueue.common.grpc_clients.admin import AdminClient
 from mediqueue.common.grpc_clients.deps import get_admin_client, require_admin
 from mediqueue.common.security.jwt import JWTPayload
@@ -37,7 +38,12 @@ class UpdateCabinetRequest(BaseModel):
 class UpdateMedicalServiceRequest(BaseModel):
     name: str = ""
     duration_minutes: int = 0
+    # -1 = "не менять", >=0 — установить новую цену в минорных единицах
     price_cents: int = Field(default=-1, ge=-1)
+    currency: Currency | None = Field(
+        default=None,
+        description="Валюта услуги (RUB/USD/EUR). None — не менять.",
+    )
     description: str = ""
     clear_description: bool = False
 
@@ -47,7 +53,7 @@ class SetUserActiveRequest(BaseModel):
 
 
 class ChangeUserRoleRequest(BaseModel):
-    role: str
+    role: UserRole
 
 
 # ---------- Specialties ----------
@@ -69,7 +75,9 @@ async def update_specialty(
     return {"id": s.id, "name": s.name, "description": s.description}
 
 
-@router.delete("/specialties/{specialty_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
+@router.delete(
+    "/specialties/{specialty_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None
+)
 async def delete_specialty(
     specialty_id: str,
     _: Annotated[JWTPayload, Depends(require_admin)],
@@ -104,7 +112,9 @@ async def update_cabinet(
     }
 
 
-@router.delete("/cabinets/{cabinet_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
+@router.delete(
+    "/cabinets/{cabinet_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None
+)
 async def delete_cabinet(
     cabinet_id: str,
     _: Annotated[JWTPayload, Depends(require_admin)],
@@ -128,6 +138,7 @@ async def update_medical_service(
         name=body.name,
         duration_minutes=body.duration_minutes,
         price_cents=body.price_cents,
+        currency=body.currency.value if body.currency else "",
         description=body.description,
         clear_description=body.clear_description,
     )
@@ -136,11 +147,14 @@ async def update_medical_service(
         "name": s.name,
         "duration_minutes": s.duration_minutes,
         "price_cents": s.price_cents,
+        "currency": s.currency,
         "description": s.description,
     }
 
 
-@router.delete("/services/{service_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
+@router.delete(
+    "/services/{service_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None
+)
 async def delete_medical_service(
     service_id: str,
     _: Annotated[JWTPayload, Depends(require_admin)],
@@ -156,13 +170,16 @@ async def delete_medical_service(
 async def list_users(
     _: Annotated[JWTPayload, Depends(require_admin)],
     client: Annotated[AdminClient, Depends(get_admin_client)],
-    role: str = Query(default=""),
+    role: UserRole | None = Query(
+        default=None,
+        description="Фильтр по роли (patient/doctor/admin); None — все.",
+    ),
     query: str = Query(default="", alias="q"),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> Any:
     resp = await client.list_users(
-        role=role, query=query, limit=limit, offset=offset
+        role=role.value if role else "", query=query, limit=limit, offset=offset
     )
     return {
         "total": resp.total,
@@ -170,7 +187,8 @@ async def list_users(
             {
                 "id": u.id,
                 "email": u.email,
-                "full_name": u.full_name,
+                "first_name": u.first_name,
+                "last_name": u.last_name,
                 "role": u.role,
                 "is_active": u.is_active,
                 "created_at": u.created_at,
@@ -191,7 +209,8 @@ async def set_user_active(
     return {
         "id": u.id,
         "email": u.email,
-        "full_name": u.full_name,
+        "first_name": u.first_name,
+        "last_name": u.last_name,
         "role": u.role,
         "is_active": u.is_active,
         "created_at": u.created_at,
@@ -205,11 +224,12 @@ async def change_user_role(
     _: Annotated[JWTPayload, Depends(require_admin)],
     client: Annotated[AdminClient, Depends(get_admin_client)],
 ) -> Any:
-    u = await client.change_user_role(user_id=user_id, role=body.role)
+    u = await client.change_user_role(user_id=user_id, role=body.role.value)
     return {
         "id": u.id,
         "email": u.email,
-        "full_name": u.full_name,
+        "first_name": u.first_name,
+        "last_name": u.last_name,
         "role": u.role,
         "is_active": u.is_active,
         "created_at": u.created_at,

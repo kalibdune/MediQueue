@@ -68,21 +68,25 @@ async def booking_setup(
             email="doctor@example.com",
             password_hash=hash_password("DoctorPass1!"),
             role="doctor",
-            full_name="Иванов Иван Иванович",
+            first_name="Иван",
+            last_name="Иванов",
             is_active=True,
         )
         patient_user = AuthUser(
             email="patient@example.com",
             password_hash=hash_password("PatientPass1!"),
             role="patient",
-            full_name="Петров Пётр Петрович",
+            first_name="Пётр",
+            last_name="Петров",
             is_active=True,
         )
         session.add_all([doctor_user, patient_user])
         await session.flush()
 
         doctor = Doctor(user_id=doctor_user.id, specialty_id=specialty.id, bio="")
-        patient = Patient(user_id=patient_user.id, phone="+79001234567", birth_date=date(1990, 1, 1))
+        patient = Patient(
+            user_id=patient_user.id, phone="+79001234567", birth_date=date(1990, 1, 1)
+        )
         session.add_all([doctor, patient])
         await session.flush()
 

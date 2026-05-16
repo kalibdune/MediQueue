@@ -51,12 +51,14 @@ class MedicalServiceRepository:
         name: str,
         duration_minutes: int,
         price_cents: int = 0,
+        currency: str = "RUB",
         description: str | None = None,
     ) -> MedicalService:
         svc = MedicalService(
             name=name,
             duration_minutes=duration_minutes,
             price_cents=price_cents,
+            currency=currency,
             description=description,
         )
         session.add(svc)
@@ -65,15 +67,11 @@ class MedicalServiceRepository:
         return svc
 
     async def get_by_name(self, session: AsyncSession, name: str) -> MedicalService | None:
-        result = await session.execute(
-            select(MedicalService).where(MedicalService.name == name)
-        )
+        result = await session.execute(select(MedicalService).where(MedicalService.name == name))
         return result.scalar_one_or_none()
 
     async def list_all(self, session: AsyncSession) -> list[MedicalService]:
-        result = await session.execute(
-            select(MedicalService).order_by(MedicalService.name)
-        )
+        result = await session.execute(select(MedicalService).order_by(MedicalService.name))
         return list(result.scalars().all())
 
 
@@ -119,9 +117,7 @@ class ScheduleRepository:
         return result.scalar_one_or_none()
 
     async def get_by_id(self, session: AsyncSession, schedule_id: uuid.UUID) -> Schedule | None:
-        result = await session.execute(
-            select(Schedule).where(Schedule.id == schedule_id)
-        )
+        result = await session.execute(select(Schedule).where(Schedule.id == schedule_id))
         return result.scalar_one_or_none()
 
     async def list_schedules(
@@ -151,9 +147,7 @@ class ScheduleRepository:
             count_q = count_q.where(cast(Schedule.work_date, DATE) <= date_to)
 
         total = (await session.execute(count_q)).scalar_one()
-        rows = await session.execute(
-            base.order_by(Schedule.work_date).limit(limit).offset(offset)
-        )
+        rows = await session.execute(base.order_by(Schedule.work_date).limit(limit).offset(offset))
         return list(rows.scalars().all()), total
 
 
@@ -179,13 +173,9 @@ class TimeSlotRepository:
             await session.refresh(obj)
         return objects
 
-    async def count_for_schedule(
-        self, session: AsyncSession, schedule_id: uuid.UUID
-    ) -> int:
+    async def count_for_schedule(self, session: AsyncSession, schedule_id: uuid.UUID) -> int:
         result = await session.execute(
-            select(func.count()).select_from(TimeSlot).where(
-                TimeSlot.schedule_id == schedule_id
-            )
+            select(func.count()).select_from(TimeSlot).where(TimeSlot.schedule_id == schedule_id)
         )
         return result.scalar_one()
 
@@ -213,12 +203,8 @@ class TimeSlotRepository:
         )
         return list(result.scalars().all())
 
-    async def get_by_id(
-        self, session: AsyncSession, slot_id: uuid.UUID
-    ) -> TimeSlot | None:
-        result = await session.execute(
-            select(TimeSlot).where(TimeSlot.id == slot_id)
-        )
+    async def get_by_id(self, session: AsyncSession, slot_id: uuid.UUID) -> TimeSlot | None:
+        result = await session.execute(select(TimeSlot).where(TimeSlot.id == slot_id))
         return result.scalar_one_or_none()
 
     async def set_reserved(
@@ -229,9 +215,7 @@ class TimeSlotRepository:
         reserved: bool,
     ) -> TimeSlot | None:
         await session.execute(
-            update(TimeSlot)
-            .where(TimeSlot.id == slot_id)
-            .values(is_reserved=reserved)
+            update(TimeSlot).where(TimeSlot.id == slot_id).values(is_reserved=reserved)
         )
         await session.flush()
         return await self.get_by_id(session, slot_id)

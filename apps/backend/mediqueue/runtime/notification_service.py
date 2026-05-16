@@ -61,6 +61,7 @@ def create_app(settings: Settings) -> FastAPI:
     register_exception_handlers(app)
 
     from mediqueue.common.db import create_engine
+
     engine = create_engine(settings)
     app.include_router(build_health_router(engine=engine, redis_client=redis_client))
 
@@ -91,7 +92,10 @@ def create_app(settings: Settings) -> FastAPI:
             pass
         finally:
             await pubsub.unsubscribe(channel)
-            await pubsub.aclose()
+            # redis-py 5.x runtime-aliased close() → aclose() для совместимости
+            # с asynccontextmanager, но в .pyi обнажён только sync close().
+            # Pylance ругается на attribute access → явный type: ignore.
+            await pubsub.aclose()  # type: ignore[attr-defined]
             log.info("ws_disconnected", user_id=user_id)
 
     return app
@@ -104,9 +108,7 @@ async def _relay(pubsub, websocket: WebSocket) -> None:
     обнаружение дисконнекта от клиента.
     """
     while True:
-        message = await pubsub.get_message(
-            ignore_subscribe_messages=True, timeout=1.0
-        )
+        message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
         if message is not None and message["type"] == "message":
             await websocket.send_text(message["data"])
             continue

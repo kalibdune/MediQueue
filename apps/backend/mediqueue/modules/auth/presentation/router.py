@@ -5,13 +5,14 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 
+from mediqueue.common.enums import UserRole
+from mediqueue.common.grpc_clients.auth import AuthClient
 from mediqueue.common.grpc_clients.deps import (
     get_auth_client,
     get_current_user,
 )
-from mediqueue.common.grpc_clients.auth import AuthClient
 from mediqueue.common.security.jwt import JWTPayload
 
 router = APIRouter(tags=["auth"])
@@ -19,11 +20,13 @@ router = APIRouter(tags=["auth"])
 
 # ---------- Schemas ----------
 
+
 class RegisterRequest(BaseModel):
     email: EmailStr
-    full_name: str
-    password: str
-    role: str = "patient"
+    first_name: str = Field(min_length=1, max_length=128)
+    last_name: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=8, max_length=256)
+    role: UserRole = UserRole.PATIENT
 
 
 class LoginRequest(BaseModel):
@@ -41,6 +44,7 @@ class LogoutRequest(BaseModel):
 
 # ---------- Helpers ----------
 
+
 def _fmt_auth(resp: Any) -> dict:
     return {
         "tokens": {
@@ -53,7 +57,8 @@ def _fmt_auth(resp: Any) -> dict:
         "user": {
             "id": resp.user.id,
             "email": resp.user.email,
-            "full_name": resp.user.full_name,
+            "first_name": resp.user.first_name,
+            "last_name": resp.user.last_name,
             "role": resp.user.role,
             "is_active": resp.user.is_active,
         },
@@ -61,6 +66,7 @@ def _fmt_auth(resp: Any) -> dict:
 
 
 # ---------- Endpoints ----------
+
 
 @router.post("/register", status_code=201)
 async def register(
@@ -70,8 +76,9 @@ async def register(
     resp = await client.register(
         email=body.email,
         password=body.password,
-        full_name=body.full_name,
-        role=body.role,
+        first_name=body.first_name,
+        last_name=body.last_name,
+        role=body.role.value,
     )
     return _fmt_auth(resp)
 
@@ -96,9 +103,7 @@ async def refresh(
 ) -> Any:
     ua = request.headers.get("user-agent", "")
     ip = request.client.host if request.client else ""
-    resp = await client.refresh_tokens(
-        refresh_token=body.refresh_token, user_agent=ua, ip=ip
-    )
+    resp = await client.refresh_tokens(refresh_token=body.refresh_token, user_agent=ua, ip=ip)
     return _fmt_auth(resp)
 
 
@@ -120,7 +125,8 @@ async def me(
     return {
         "id": user.id,
         "email": user.email,
-        "full_name": user.full_name,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
         "role": user.role,
         "is_active": user.is_active,
     }

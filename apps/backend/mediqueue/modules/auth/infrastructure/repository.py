@@ -22,13 +22,15 @@ class UserRepository:
         email: str,
         password_hash: str,
         role: str,
-        full_name: str,
+        first_name: str,
+        last_name: str,
     ) -> AuthUser:
         user = AuthUser(
             email=email,
             password_hash=password_hash,
             role=role,
-            full_name=full_name,
+            first_name=first_name,
+            last_name=last_name,
         )
         session.add(user)
         await session.flush()

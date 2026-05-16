@@ -75,30 +75,114 @@ MEDICAL_SERVICES: list[tuple[str, int, int, str]] = [
 @dataclass(frozen=True)
 class SeedDoctor:
     email: str
-    full_name: str
+    first_name: str
+    last_name: str
     specialty_name: str
     bio: str
+    work_start_hour: int = 9
+    work_end_hour: int = 13
 
 
 DOCTORS: list[SeedDoctor] = [
+    # ---------- Терапевты ----------
     SeedDoctor(
-        email="doctor.therapist@mediqueue.local",
-        full_name="Иванов Иван Иванович",
+        email="doctor.therapist1@mediqueue.local",
+        first_name="Иван",
+        last_name="Иванов",
         specialty_name="Терапевт",
         bio="Терапевт высшей категории, стаж 15 лет",
+        work_start_hour=9,
+        work_end_hour=13,
     ),
     SeedDoctor(
-        email="doctor.cardio@mediqueue.local",
-        full_name="Петров Пётр Петрович",
+        email="doctor.therapist2@mediqueue.local",
+        first_name="Ольга",
+        last_name="Смирнова",
+        specialty_name="Терапевт",
+        bio="Участковый терапевт, стаж 8 лет",
+        work_start_hour=14,
+        work_end_hour=18,
+    ),
+    # ---------- Хирурги ----------
+    SeedDoctor(
+        email="doctor.surgeon1@mediqueue.local",
+        first_name="Алексей",
+        last_name="Козлов",
+        specialty_name="Хирург",
+        bio="Хирург первой категории, специализация: общая хирургия",
+        work_start_hour=8,
+        work_end_hour=12,
+    ),
+    SeedDoctor(
+        email="doctor.surgeon2@mediqueue.local",
+        first_name="Наталья",
+        last_name="Новикова",
+        specialty_name="Хирург",
+        bio="Хирург, стаж 12 лет, амбулаторные операции",
+        work_start_hour=13,
+        work_end_hour=17,
+    ),
+    # ---------- Кардиологи ----------
+    SeedDoctor(
+        email="doctor.cardio1@mediqueue.local",
+        first_name="Пётр",
+        last_name="Петров",
         specialty_name="Кардиолог",
         bio="Кардиолог, кандидат медицинских наук",
+        work_start_hour=9,
+        work_end_hour=13,
+    ),
+    SeedDoctor(
+        email="doctor.cardio2@mediqueue.local",
+        first_name="Елена",
+        last_name="Морозова",
+        specialty_name="Кардиолог",
+        bio="Кардиолог высшей категории, ЭКГ-диагностика",
+        work_start_hour=14,
+        work_end_hour=18,
+    ),
+    # ---------- Неврологи ----------
+    SeedDoctor(
+        email="doctor.neuro1@mediqueue.local",
+        first_name="Сергей",
+        last_name="Волков",
+        specialty_name="Невролог",
+        bio="Невролог, специализация: головные боли и остеохондроз",
+        work_start_hour=9,
+        work_end_hour=13,
+    ),
+    SeedDoctor(
+        email="doctor.neuro2@mediqueue.local",
+        first_name="Татьяна",
+        last_name="Лебедева",
+        specialty_name="Невролог",
+        bio="Невролог первой категории, стаж 10 лет",
+        work_start_hour=13,
+        work_end_hour=17,
+    ),
+    # ---------- Офтальмологи ----------
+    SeedDoctor(
+        email="doctor.ophthalmo1@mediqueue.local",
+        first_name="Дмитрий",
+        last_name="Соколов",
+        specialty_name="Офтальмолог",
+        bio="Офтальмолог, проверка зрения, подбор коррекции",
+        work_start_hour=9,
+        work_end_hour=13,
+    ),
+    SeedDoctor(
+        email="doctor.ophthalmo2@mediqueue.local",
+        first_name="Анна",
+        last_name="Попова",
+        specialty_name="Офтальмолог",
+        bio="Офтальмолог высшей категории, детская офтальмология",
+        work_start_hour=14,
+        work_end_hour=18,
     ),
 ]
 
 DOCTOR_PASSWORD = "DoctorDemo123!"  # noqa: S105 — фикстура для dev-стенда
 
-WORK_START_HOUR = 9
-WORK_END_HOUR = 13
 SLOT_DURATION_MIN = 30
 WORKDAYS_AHEAD = 7  # календарных дней; выходные пропускаются ниже
 
@@ -125,9 +209,7 @@ async def _seed_cabinets(session: AsyncSession) -> int:
     for number, floor, description in CABINETS:
         if await repo.get_by_number(session, number) is not None:
             continue
-        await repo.create(
-            session, number=number, floor=floor, description=description
-        )
+        await repo.create(session, number=number, floor=floor, description=description)
         created += 1
         log.info("seed_cabinet_created", number=number)
     return created
@@ -153,15 +235,16 @@ async def _seed_medical_services(session: AsyncSession) -> int:
 
 async def _seed_doctors(
     session: AsyncSession, specialties: dict[str, Specialty]
-) -> list[Doctor]:
+) -> list[tuple[Doctor, SeedDoctor]]:
     users_repo = UserRepository()
     doctors_repo = DoctorRepository()
-    out: list[Doctor] = []
+    out: list[tuple[Doctor, SeedDoctor]] = []
 
     for d in DOCTORS:
         specialty = specialties.get(d.specialty_name)
         if specialty is None:
-            raise RuntimeError(f"seed: specialty {d.specialty_name!r} not found")
+            log.warning("seed_specialty_missing", specialty=d.specialty_name)
+            continue
 
         user: AuthUser | None = await users_repo.get_by_email(session, d.email)
         if user is None:
@@ -170,7 +253,8 @@ async def _seed_doctors(
                 email=d.email,
                 password_hash=hash_password(DOCTOR_PASSWORD),
                 role="doctor",
-                full_name=d.full_name,
+                first_name=d.first_name,
+                last_name=d.last_name,
             )
             log.info("seed_doctor_user_created", email=d.email)
 
@@ -183,7 +267,7 @@ async def _seed_doctors(
                 bio=d.bio,
             )
             log.info("seed_doctor_profile_created", email=d.email)
-        out.append(doctor)
+        out.append((doctor, d))
     return out
 
 
@@ -200,7 +284,7 @@ def _workdays(start: date, count: int) -> list[date]:
 
 async def _seed_schedules_and_slots(
     session: AsyncSession,
-    doctors: list[Doctor],
+    doctors: list[tuple[Doctor, SeedDoctor]],
 ) -> tuple[int, int]:
     sch_repo = ScheduleRepository()
     slot_repo = TimeSlotRepository()
@@ -211,18 +295,14 @@ async def _seed_schedules_and_slots(
     today = datetime.now(tz=timezone.utc).date()
     workdays = _workdays(today, WORKDAYS_AHEAD)
 
-    for doctor in doctors:
+    for doctor, seed in doctors:
         for wd in workdays:
             existing = await sch_repo.get_by_doctor_date(session, doctor.id, wd)
             if existing is not None:
                 continue
 
-            starts_at = datetime.combine(
-                wd, time(hour=WORK_START_HOUR), tzinfo=timezone.utc
-            )
-            ends_at = datetime.combine(
-                wd, time(hour=WORK_END_HOUR), tzinfo=timezone.utc
-            )
+            starts_at = datetime.combine(wd, time(hour=seed.work_start_hour), tzinfo=timezone.utc)
+            ends_at = datetime.combine(wd, time(hour=seed.work_end_hour), tzinfo=timezone.utc)
             wd_dt = datetime(wd.year, wd.month, wd.day, tzinfo=timezone.utc)
 
             schedule = await sch_repo.create(
@@ -265,9 +345,7 @@ async def _seed(settings: Settings) -> None:
             cabinets_created = await _seed_cabinets(session)
             services_created = await _seed_medical_services(session)
             doctors = await _seed_doctors(session, specialties)
-            schedules_created, slots_created = await _seed_schedules_and_slots(
-                session, doctors
-            )
+            schedules_created, slots_created = await _seed_schedules_and_slots(session, doctors)
             await session.commit()
 
         log.info(

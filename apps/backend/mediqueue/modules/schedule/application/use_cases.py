@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
+from mediqueue.common.enums import Currency
 from mediqueue.common.errors import ConflictError, NotFoundError, ValidationFailedError
 from mediqueue.modules.schedule.infrastructure.repository import (
     CabinetRepository,
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
 
 # ---------- DTOs ----------
 
+
 @dataclass(frozen=True, slots=True)
 class CabinetDTO:
     id: str
@@ -42,6 +44,7 @@ class MedicalServiceDTO:
     name: str
     duration_minutes: int
     price_cents: int
+    currency: str
     description: str
 
 
@@ -49,10 +52,10 @@ class MedicalServiceDTO:
 class ScheduleDTO:
     id: str
     doctor_id: str
-    work_date: str    # "YYYY-MM-DD"
-    starts_at: str    # ISO 8601
-    ends_at: str
-    cabinet_id: str   # "" if none
+    work_date_ts: int  # unix seconds (UTC midnight)
+    starts_at_ts: int  # unix seconds
+    ends_at_ts: int
+    cabinet_id: str  # "" if none
     slot_count: int
 
 
@@ -66,8 +69,8 @@ class ScheduleListDTO:
 class TimeSlotDTO:
     id: str
     schedule_id: str
-    starts_at: str
-    ends_at: str
+    starts_at_ts: int
+    ends_at_ts: int
     is_reserved: bool
 
 
@@ -78,6 +81,7 @@ class GeneratedSlotsDTO:
 
 
 # ---------- Converters ----------
+
 
 def _cabinet_to_dto(c: Cabinet) -> CabinetDTO:
     return CabinetDTO(
@@ -94,17 +98,29 @@ def _service_to_dto(s: MedicalService) -> MedicalServiceDTO:
         name=s.name,
         duration_minutes=s.duration_minutes,
         price_cents=s.price_cents,
+        currency=s.currency,
         description=s.description or "",
     )
+
+
+def _to_unix(dt: datetime) -> int:
+    """datetime → unix seconds UTC.
+
+    Если в БД лежит naive datetime — считаем его UTC (исторически у нас
+    стоит DateTime(timezone=True), но в тестах с моками может быть naive).
+    """
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return int(dt.timestamp())
 
 
 def _schedule_to_dto(s: Schedule, slot_count: int = 0) -> ScheduleDTO:
     return ScheduleDTO(
         id=str(s.id),
         doctor_id=str(s.doctor_id),
-        work_date=s.work_date.date().isoformat(),
-        starts_at=s.starts_at.isoformat(),
-        ends_at=s.ends_at.isoformat(),
+        work_date_ts=_to_unix(s.work_date),
+        starts_at_ts=_to_unix(s.starts_at),
+        ends_at_ts=_to_unix(s.ends_at),
         cabinet_id=str(s.cabinet_id) if s.cabinet_id else "",
         slot_count=slot_count,
     )
@@ -114,22 +130,21 @@ def _slot_to_dto(s: TimeSlot) -> TimeSlotDTO:
     return TimeSlotDTO(
         id=str(s.id),
         schedule_id=str(s.schedule_id),
-        starts_at=s.starts_at.isoformat(),
-        ends_at=s.ends_at.isoformat(),
+        starts_at_ts=_to_unix(s.starts_at),
+        ends_at_ts=_to_unix(s.ends_at),
         is_reserved=s.is_reserved,
     )
 
 
 # ---------- Cabinet use cases ----------
 
+
 class CreateCabinetUseCase:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
         self._repo = CabinetRepository()
 
-    async def execute(
-        self, *, number: str, floor: int = 0, description: str = ""
-    ) -> CabinetDTO:
+    async def execute(self, *, number: str, floor: int = 0, description: str = "") -> CabinetDTO:
         if not number.strip():
             raise ValidationFailedError("Cabinet number cannot be empty")
         async with self._session_factory() as session:
@@ -154,6 +169,7 @@ class ListCabinetsUseCase:
 
 # ---------- MedicalService use cases ----------
 
+
 class CreateMedicalServiceUseCase:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
@@ -165,6 +181,7 @@ class CreateMedicalServiceUseCase:
         name: str,
         duration_minutes: int,
         price_cents: int = 0,
+        currency: str = "",
         description: str = "",
     ) -> MedicalServiceDTO:
         if not name.strip():
@@ -173,6 +190,9 @@ class CreateMedicalServiceUseCase:
             raise ValidationFailedError("duration_minutes must be positive")
         if price_cents < 0:
             raise ValidationFailedError("price_cents must be non-negative")
+        cur = (currency or Currency.RUB.value).upper()
+        if cur not in {c.value for c in Currency}:
+            raise ValidationFailedError(f"Unknown currency '{cur}'")
         async with self._session_factory() as session:
             if await self._repo.get_by_name(session, name) is not None:
                 raise ConflictError(f"Medical service '{name}' already exists")
@@ -181,6 +201,7 @@ class CreateMedicalServiceUseCase:
                 name=name,
                 duration_minutes=duration_minutes,
                 price_cents=price_cents,
+                currency=cur,
                 description=description or None,
             )
             await session.commit()
@@ -199,6 +220,7 @@ class ListMedicalServicesUseCase:
 
 # ---------- Schedule use cases ----------
 
+
 class CreateScheduleUseCase:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
@@ -208,24 +230,26 @@ class CreateScheduleUseCase:
         self,
         *,
         doctor_id: str,
-        work_date: str,
-        starts_at: str,
-        ends_at: str,
+        work_date_ts: int,
+        starts_at_ts: int,
+        ends_at_ts: int,
         cabinet_id: str = "",
     ) -> ScheduleDTO:
         did = uuid.UUID(doctor_id)
-        wd = date.fromisoformat(work_date)
-        sa = datetime.fromisoformat(starts_at)
-        ea = datetime.fromisoformat(ends_at)
-        if ea <= sa:
-            raise ValidationFailedError("ends_at must be after starts_at")
+        if work_date_ts <= 0:
+            raise ValidationFailedError("work_date_ts must be > 0")
+        if ends_at_ts <= starts_at_ts:
+            raise ValidationFailedError("ends_at_ts must be after starts_at_ts")
         cid = uuid.UUID(cabinet_id) if cabinet_id else None
 
-        # work_date stored as timezone-aware datetime at midnight
-        wd_dt = datetime(wd.year, wd.month, wd.day, tzinfo=timezone.utc)
+        # work_date нормализуем до полуночи UTC соответствующего дня.
+        wd_dt_raw = datetime.fromtimestamp(work_date_ts, tz=timezone.utc)
+        wd_dt = datetime(wd_dt_raw.year, wd_dt_raw.month, wd_dt_raw.day, tzinfo=timezone.utc)
+        sa = datetime.fromtimestamp(starts_at_ts, tz=timezone.utc)
+        ea = datetime.fromtimestamp(ends_at_ts, tz=timezone.utc)
 
         async with self._session_factory() as session:
-            existing = await self._repo.get_by_doctor_date(session, did, wd)
+            existing = await self._repo.get_by_doctor_date(session, did, wd_dt.date())
             if existing is not None:
                 raise ConflictError("Schedule for this doctor and date already exists")
             schedule = await self._repo.create(
@@ -246,9 +270,9 @@ class GetScheduleUseCase:
         self._schedules = ScheduleRepository()
         self._slots = TimeSlotRepository()
 
-    async def execute(self, *, doctor_id: str, work_date: str) -> ScheduleDTO:
+    async def execute(self, *, doctor_id: str, work_date_ts: int) -> ScheduleDTO:
         did = uuid.UUID(doctor_id)
-        wd = date.fromisoformat(work_date)
+        wd = datetime.fromtimestamp(work_date_ts, tz=timezone.utc).date()
         async with self._session_factory() as session:
             schedule = await self._schedules.get_by_doctor_date(session, did, wd)
             if schedule is None:
@@ -267,14 +291,14 @@ class ListSchedulesUseCase:
         self,
         *,
         doctor_id: str = "",
-        date_from: str = "",
-        date_to: str = "",
+        date_from_ts: int = 0,
+        date_to_ts: int = 0,
         limit: int = 20,
         offset: int = 0,
     ) -> ScheduleListDTO:
         did = uuid.UUID(doctor_id) if doctor_id else None
-        df = date.fromisoformat(date_from) if date_from else None
-        dt = date.fromisoformat(date_to) if date_to else None
+        df = datetime.fromtimestamp(date_from_ts, tz=timezone.utc).date() if date_from_ts else None
+        dt = datetime.fromtimestamp(date_to_ts, tz=timezone.utc).date() if date_to_ts else None
         limit = max(1, min(limit or 20, 100))
         offset = max(0, offset)
 
@@ -296,15 +320,14 @@ class ListSchedulesUseCase:
 
 # ---------- Time slot use cases ----------
 
+
 class GenerateSlotsUseCase:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
         self._schedules = ScheduleRepository()
         self._slots = TimeSlotRepository()
 
-    async def execute(
-        self, *, schedule_id: str, slot_duration_min: int
-    ) -> GeneratedSlotsDTO:
+    async def execute(self, *, schedule_id: str, slot_duration_min: int) -> GeneratedSlotsDTO:
         if slot_duration_min <= 0:
             raise ValidationFailedError("slot_duration_min must be positive")
         sid = uuid.UUID(schedule_id)
@@ -350,11 +373,18 @@ class ListAvailableSlotsUseCase:
         self._repo = TimeSlotRepository()
 
     async def execute(
-        self, *, doctor_id: str, date_from: str, date_to: str
+        self, *, doctor_id: str, date_from_ts: int, date_to_ts: int
     ) -> list[TimeSlotDTO]:
         did = uuid.UUID(doctor_id)
-        df = date.fromisoformat(date_from)
-        dt = date.fromisoformat(date_to)
+        # 0 → дефолт: сегодня UTC и +7 дней
+        if date_from_ts <= 0:
+            df = datetime.now(tz=timezone.utc).date()
+        else:
+            df = datetime.fromtimestamp(date_from_ts, tz=timezone.utc).date()
+        if date_to_ts <= 0:
+            dt = df + timedelta(days=7)
+        else:
+            dt = datetime.fromtimestamp(date_to_ts, tz=timezone.utc).date()
         async with self._session_factory() as session:
             slots = await self._repo.list_available(
                 session, doctor_id=did, date_from=df, date_to=dt

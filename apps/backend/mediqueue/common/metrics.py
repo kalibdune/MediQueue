@@ -7,7 +7,11 @@
 
 from __future__ import annotations
 
-from prometheus_client import Counter, Histogram
+from prometheus_client import Counter, Histogram, start_http_server
+
+from mediqueue.common.logging import get_logger
+
+_log = get_logger("mediqueue.metrics")
 
 # ---------- gRPC-сервер ----------
 
@@ -35,3 +39,17 @@ OUTBOX_FAILED_TOTAL = Counter(
     "outbox_events_failed_total",
     "Total outbox events that failed processing (marked as failed in DB).",
 )
+
+
+# ---------- Эндпоинт ----------
+
+
+def start_metrics_server(port: int) -> None:
+    """Поднимает /metrics на отдельном HTTP-порту в daemon-треде.
+
+    Используется gRPC-ролями и worker'ом: gRPC-серверу некуда повесить
+    HTTP-handler, а отдельный поток с prometheus_client.start_http_server
+    не блокирует asyncio loop.
+    """
+    start_http_server(port)
+    _log.info("metrics_server_started", port=port)

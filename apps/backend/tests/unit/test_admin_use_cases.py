@@ -56,7 +56,8 @@ def _user(role: str = "patient", is_active: bool = True) -> MagicMock:
     u = MagicMock()
     u.id = uuid.uuid4()
     u.email = "user@example.com"
-    u.full_name = "Test User"
+    u.first_name = "Test"
+    u.last_name = "User"
     u.role = role
     u.is_active = is_active
     u.created_at = datetime.now(timezone.utc)
@@ -237,9 +238,7 @@ class TestUpdateMedicalServiceUseCase:
             update_fields=AsyncMock(return_value=updated),
         )
 
-        dto = await uc.execute(
-            service_id=str(svc.id), name="New", duration_minutes=45
-        )
+        dto = await uc.execute(service_id=str(svc.id), name="New", duration_minutes=45)
 
         assert dto.name == "New"
         assert dto.duration_minutes == 45

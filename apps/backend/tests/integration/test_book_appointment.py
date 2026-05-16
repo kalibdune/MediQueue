@@ -32,9 +32,7 @@ from tests.integration.conftest import BookingSetup
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 
-async def test_book_appointment_full_flow(
-    session_factory, booking_setup: BookingSetup
-) -> None:
+async def test_book_appointment_full_flow(session_factory, booking_setup: BookingSetup) -> None:
     slot_id = booking_setup.slot_ids[0]
     uc = BookAppointmentUseCase(session_factory)
 
@@ -52,35 +50,33 @@ async def test_book_appointment_full_flow(
     assert dto.slot_id == str(slot_id)
 
     async with session_factory() as session:
-        slot = (
-            await session.execute(select(TimeSlot).where(TimeSlot.id == slot_id))
-        ).scalar_one()
+        slot = (await session.execute(select(TimeSlot).where(TimeSlot.id == slot_id))).scalar_one()
         assert slot.is_reserved is True
 
         appointment = (
-            await session.execute(
-                select(Appointment).where(Appointment.id == uuid.UUID(dto.id))
-            )
+            await session.execute(select(Appointment).where(Appointment.id == uuid.UUID(dto.id)))
         ).scalar_one()
         assert appointment.idempotency_key == "book-1"
         assert appointment.notes == "первичный приём"
 
         events = (
-            await session.execute(
-                select(OutboxEvent).where(
-                    OutboxEvent.aggregate_id == dto.id,
-                    OutboxEvent.event_type == "appointment.booked",
+            (
+                await session.execute(
+                    select(OutboxEvent).where(
+                        OutboxEvent.aggregate_id == dto.id,
+                        OutboxEvent.event_type == "appointment.booked",
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert len(events) == 1
         assert events[0].payload["user_id"] == str(booking_setup.patient_user_id)
         assert events[0].processed_at is None
 
 
-async def test_book_appointment_is_idempotent(
-    session_factory, booking_setup: BookingSetup
-) -> None:
+async def test_book_appointment_is_idempotent(session_factory, booking_setup: BookingSetup) -> None:
     slot_id = booking_setup.slot_ids[0]
     uc = BookAppointmentUseCase(session_factory)
     args = dict(
@@ -98,17 +94,21 @@ async def test_book_appointment_is_idempotent(
 
     async with session_factory() as session:
         appointments = (
-            await session.execute(
-                select(Appointment).where(Appointment.idempotency_key == "same-key")
+            (
+                await session.execute(
+                    select(Appointment).where(Appointment.idempotency_key == "same-key")
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert len(appointments) == 1
 
         events = (
-            await session.execute(
-                select(OutboxEvent).where(OutboxEvent.aggregate_id == first.id)
-            )
-        ).scalars().all()
+            (await session.execute(select(OutboxEvent).where(OutboxEvent.aggregate_id == first.id)))
+            .scalars()
+            .all()
+        )
         assert len(events) == 1, "idempotent retry должен не плодить outbox-события"
 
 
@@ -163,19 +163,21 @@ async def test_cancel_appointment_releases_slot_and_emits_event(
     assert cancelled.status == "cancelled_by_patient"
 
     async with session_factory() as session:
-        slot = (
-            await session.execute(select(TimeSlot).where(TimeSlot.id == slot_id))
-        ).scalar_one()
+        slot = (await session.execute(select(TimeSlot).where(TimeSlot.id == slot_id))).scalar_one()
         assert slot.is_reserved is False, "слот должен освободиться после отмены"
 
         cancel_events = (
-            await session.execute(
-                select(OutboxEvent).where(
-                    OutboxEvent.aggregate_id == booked.id,
-                    OutboxEvent.event_type == "appointment.cancelled",
+            (
+                await session.execute(
+                    select(OutboxEvent).where(
+                        OutboxEvent.aggregate_id == booked.id,
+                        OutboxEvent.event_type == "appointment.cancelled",
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert len(cancel_events) == 1
         assert cancel_events[0].payload["status"] == "cancelled_by_patient"
 

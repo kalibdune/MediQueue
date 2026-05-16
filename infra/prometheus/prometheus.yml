@@ -1,9 +1,58 @@
 global:
-  scrape_interval: 15s
-  evaluation_interval: 15s
+    scrape_interval: 15s
+    evaluation_interval: 15s
 
 scrape_configs:
-  - job_name: mediqueue-api-gateway
-    static_configs:
-      - targets: ["backend-api-gateway:8000"]
-    metrics_path: /metrics
+    # api-gateway отдаёт HTTP-метрики (FastAPI Instrumentator) на /metrics
+    - job_name: mediqueue-api-gateway
+      static_configs:
+          - targets: ["backend-api-gateway:8000"]
+            labels:
+                service_role: api-gateway
+      metrics_path: /metrics
+
+    # gRPC-сервисы и worker экспонируют отдельный HTTP /metrics
+    # на METRICS_PORT (9100) — там grpc_server_handled_total,
+    # grpc_server_handling_seconds (interceptors.py) и
+    # outbox_events_processed_total/failed_total (worker).
+    - job_name: mediqueue-auth-service
+      static_configs:
+          - targets: ["backend-auth-service:9100"]
+            labels:
+                service_role: auth-service
+      metrics_path: /metrics
+
+    - job_name: mediqueue-user-service
+      static_configs:
+          - targets: ["backend-user-service:9100"]
+            labels:
+                service_role: user-service
+      metrics_path: /metrics
+
+    - job_name: mediqueue-schedule-service
+      static_configs:
+          - targets: ["backend-schedule-service:9100"]
+            labels:
+                service_role: schedule-service
+      metrics_path: /metrics
+
+    - job_name: mediqueue-appointment-service
+      static_configs:
+          - targets: ["backend-appointment-service:9100"]
+            labels:
+                service_role: appointment-service
+      metrics_path: /metrics
+
+    - job_name: mediqueue-admin-service
+      static_configs:
+          - targets: ["backend-admin-service:9100"]
+            labels:
+                service_role: admin-service
+      metrics_path: /metrics
+
+    - job_name: mediqueue-worker
+      static_configs:
+          - targets: ["backend-worker:9100"]
+            labels:
+                service_role: worker
+      metrics_path: /metrics
