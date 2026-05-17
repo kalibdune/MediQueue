@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING, Awaitable, TypeVar
 
 import grpc
@@ -68,8 +69,9 @@ def _to_proto(dto: AppointmentDTO) -> appointment_pb2.AppointmentInfo:
         doctor_id=dto.doctor_id,
         slot_id=dto.slot_id,
         service_id=dto.service_id,
-        starts_at=dto.starts_at,
-        ends_at=dto.ends_at,
+        # DTO держит ISO 8601; proto-контракт — int64 unix seconds.
+        starts_at_ts=int(datetime.fromisoformat(dto.starts_at).timestamp()),
+        ends_at_ts=int(datetime.fromisoformat(dto.ends_at).timestamp()),
         status=dto.status,
         notes=dto.notes,
         idempotency_key=dto.idempotency_key,
