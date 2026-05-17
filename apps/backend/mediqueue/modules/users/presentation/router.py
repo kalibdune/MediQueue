@@ -7,6 +7,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
+from mediqueue.common.errors.exceptions import ConflictError
 from mediqueue.common.grpc_clients.deps import (
     get_current_user,
     get_user_client,
@@ -19,6 +20,11 @@ router = APIRouter(tags=["users"])
 
 
 # ---------- Schemas ----------
+
+
+class CreatePatientRequest(BaseModel):
+    phone: str = ""
+    birth_date: str = ""  # "YYYY-MM-DD"
 
 
 class UpdatePatientRequest(BaseModel):
@@ -81,6 +87,28 @@ async def get_doctor(
 
 
 # ---------- Patient profile (требует auth) ----------
+
+
+@router.post("/me/patient", status_code=201)
+async def create_my_patient_profile(
+    body: CreatePatientRequest,
+    payload: Annotated[JWTPayload, Depends(require_patient)],
+    client: Annotated[UserClient, Depends(get_user_client)],
+) -> Any:
+    try:
+        p = await client.create_patient(
+            user_id=payload.sub, phone=body.phone, birth_date=body.birth_date
+        )
+    except ConflictError:
+        # Профиль уже существует — возвращаем его (идемпотентность)
+        p = await client.get_patient(user_id=payload.sub)
+    return {
+        "id": p.id,
+        "user_id": p.user_id,
+        "phone": p.phone,
+        "birth_date": p.birth_date,
+        "created_at": p.created_at,
+    }
 
 
 @router.get("/me/patient")
