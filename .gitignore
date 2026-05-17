@@ -57,3 +57,17 @@ redis-data/
 *.docx
 *.doc
 ./docs/*
+
+# AI tooling / local agent config
+.claude/
+.claude-code/
+.cursor/
+.aider*
+.continue/
+.windsurf/
+.codeium/
+CLAUDE.md
+**/CLAUDE.md
+.specstory/
+.aider.chat.history*
+plans/
