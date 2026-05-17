@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import os
 from typing import TYPE_CHECKING, AsyncIterator, Iterator
 
@@ -29,14 +28,6 @@ if TYPE_CHECKING:
 
 
 SCHEMAS = ["auth", "users", "schedule", "appointments", "notifications", "audit", "events"]
-
-
-@pytest.fixture(scope="session")
-def event_loop() -> Iterator[asyncio.AbstractEventLoop]:
-    """Один event loop на всю сессию — необходимо для session-scoped async fixtures."""
-    loop = asyncio.new_event_loop()
-    yield loop
-    loop.close()
 
 
 @pytest.fixture(scope="session")

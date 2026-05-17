@@ -47,7 +47,7 @@ prometheus-fastapi-instrumentator = "^7.1.0"
 [tool.poetry.group.dev.dependencies]
 # Tests
 pytest = "^8.0.0"
-pytest-asyncio = "^0.23.0"
+pytest-asyncio = "^1.0.0"
 pytest-cov = "^4.1.0"
 pytest-mock = "^3.12.0"
 hypothesis = "^6.99.0"
@@ -150,6 +150,11 @@ ignore_missing_imports = true
 # =============================================================================
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# Все async-фикстуры и тесты на одном session-loop — нужно для session-scope
+# testcontainers + asyncpg engine (иначе asyncpg-Future привяжется к чужому
+# loop'у на стыке api/ → integration/).
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --strict-config"
 markers = [
