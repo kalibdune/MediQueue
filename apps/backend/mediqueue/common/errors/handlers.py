@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import traceback
 from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, Request
@@ -58,7 +59,16 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
-        log.exception("unhandled_exception", exc_type=type(exc).__name__)
+        # format_exception с limit ограничивает количество кадров; иначе при
+        # RecursionError структурный traceback из миллионов фреймов вешает
+        # воркер на walk_tb (см. structlog/tracebacks.py:262).
+        tb_text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__, limit=30))
+        log.error(
+            "unhandled_exception",
+            exc_type=type(exc).__name__,
+            exc_message=str(exc),
+            traceback=tb_text,
+        )
         return _error_envelope(
             code="internal_error",
             message="Internal server error",

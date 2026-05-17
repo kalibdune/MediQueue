@@ -11,19 +11,19 @@ from structlog.contextvars import merge_contextvars
 from structlog.processors import (
     CallsiteParameter,
     CallsiteParameterAdder,
+    ExceptionRenderer,
     JSONRenderer,
     StackInfoRenderer,
     TimeStamper,
     UnicodeDecoder,
     add_log_level,
-    dict_tracebacks,
-    format_exc_info,
 )
 from structlog.stdlib import (
     BoundLogger,
     LoggerFactory,
     add_logger_name,
 )
+from structlog.tracebacks import ExceptionDictTransformer
 
 from mediqueue.common.logging.context import get_request_id
 
@@ -86,8 +86,9 @@ def configure_logging(settings: Settings) -> None:
             ),
             TimeStamper(fmt="iso", utc=True, key="timestamp"),
             StackInfoRenderer(),
-            dict_tracebacks,
-            format_exc_info,
+            # show_locals=False — иначе rich.pretty виснет на repr SQLAlchemy/Pydantic
+            # моделей и generic-типов (typing.Annotated/Mapped), уводя воркер в 100% CPU.
+            ExceptionRenderer(ExceptionDictTransformer(show_locals=False)),
             UnicodeDecoder(),
             JSONRenderer(sort_keys=True),
         ],
