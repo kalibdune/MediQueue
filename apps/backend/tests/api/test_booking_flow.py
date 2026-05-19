@@ -102,8 +102,7 @@ async def test_list_available_slots(http: AsyncClient, schedule_client_mock: Asy
     )
 
     resp = await http.get(
-        f"/api/schedule/doctors/{DOCTOR_ID}/slots"
-        "?date_from_ts=1778889600&date_to_ts=1779494400"
+        f"/api/schedule/doctors/{DOCTOR_ID}/slots" "?date_from_ts=1778889600&date_to_ts=1779494400"
     )
 
     assert resp.status_code == 200
